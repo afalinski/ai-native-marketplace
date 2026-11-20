@@ -1,7 +1,7 @@
 ﻿
 namespace eShop.Identity.API;
 
-public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> userManager) : IDbSeeder<ApplicationDbContext>
+public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager) : IDbSeeder<ApplicationDbContext>
 {
     public async Task SeedAsync(ApplicationDbContext context)
     {
@@ -92,6 +92,76 @@ public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> u
             if (logger.IsEnabled(LogLevel.Debug))
             {
                 logger.LogDebug("bob already exists");
+            }
+        }
+
+        if (!await roleManager.RoleExistsAsync("support"))
+        {
+            var roleResult = await roleManager.CreateAsync(new IdentityRole("support"));
+
+            if (!roleResult.Succeeded)
+            {
+                throw new Exception(roleResult.Errors.First().Description);
+            }
+
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug("support role created");
+            }
+        }
+
+        var support = await userManager.FindByNameAsync("support");
+
+        if (support == null)
+        {
+            support = new ApplicationUser
+            {
+                UserName = "support",
+                Email = "support@eshop.local",
+                EmailConfirmed = true,
+                CardHolderName = "Support Agent",
+                CardNumber = "XXXXXXXXXXXX1881",
+                CardType = 1,
+                City = "Redmond",
+                Country = "U.S.",
+                Expiration = "12/24",
+                Id = Guid.NewGuid().ToString(),
+                LastName = "Agent",
+                Name = "Support",
+                PhoneNumber = "1234567890",
+                ZipCode = "98052",
+                State = "WA",
+                Street = "1 Support Way",
+                SecurityNumber = "789"
+            };
+
+            var result = await userManager.CreateAsync(support, "Pass123$");
+
+            if (!result.Succeeded)
+            {
+                throw new Exception(result.Errors.First().Description);
+            }
+
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug("support created");
+            }
+        }
+        else
+        {
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug("support already exists");
+            }
+        }
+
+        if (!await userManager.IsInRoleAsync(support, "support"))
+        {
+            var roleAdd = await userManager.AddToRoleAsync(support, "support");
+
+            if (!roleAdd.Succeeded)
+            {
+                throw new Exception(roleAdd.Errors.First().Description);
             }
         }
     }
