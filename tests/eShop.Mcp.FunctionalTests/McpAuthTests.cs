@@ -1,3 +1,4 @@
+#nullable enable
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -5,6 +6,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 
 namespace eShop.Mcp.FunctionalTests;
@@ -92,18 +94,26 @@ public sealed class McpAuthTests : IAsyncLifetime
     {
         await using var client = await _factory.CreateClientAsync(role: null);
 
-        var failed = false;
-        try
-        {
-            var result = await client.CallToolAsync("find_stuck_orders", new Dictionary<string, object?>());
-            failed = result.IsError == true;
-        }
-        catch (ModelContextProtocol.McpException)
-        {
-            failed = true;
-        }
+        var ex = await Assert.ThrowsAsync<McpProtocolException>(
+            () => client.CallToolAsync("find_stuck_orders", new Dictionary<string, object?>()).AsTask());
 
-        Assert.True(failed);
+        Assert.Equal(McpErrorCode.InvalidRequest, ex.ErrorCode);
+        Assert.Contains("Access forbidden", ex.Message);
+    }
+
+    [Fact]
+    public async Task Customer_CancelOrder_Forbidden_OrderingNeverCalled()
+    {
+        var ordering = new FakeOrderingCommands();
+        await using var factory = new McpServerFactory(_fixture.ReadOnlyCatalogCs, _fixture.ReadOnlyOrderingCs, ordering);
+        await using var client = await factory.CreateClientAsync(role: null);
+
+        var ex = await Assert.ThrowsAsync<McpProtocolException>(
+            () => client.CallToolAsync("cancel_order", new Dictionary<string, object?> { ["orderId"] = 9002 }).AsTask());
+
+        Assert.Equal(McpErrorCode.InvalidRequest, ex.ErrorCode);
+        Assert.Contains("Access forbidden", ex.Message);
+        Assert.Empty(ordering.Calls);
     }
 
     [Fact]

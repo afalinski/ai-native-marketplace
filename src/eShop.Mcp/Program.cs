@@ -30,8 +30,11 @@ builder.Services.AddSingleton<CancelConfirmation>();
 builder.Services.AddOrderingClient();
 
 // Fail closed: without Identity:Url the server would have nobody to trust, so it does not start.
-var identityUrl = builder.Configuration["Identity:Url"]
-    ?? throw new InvalidOperationException("Identity:Url is not configured. eShop.Mcp does not run without an authorization server.");
+var identityUrl = builder.Configuration["Identity:Url"];
+if (string.IsNullOrWhiteSpace(identityUrl))
+{
+    throw new InvalidOperationException("Identity:Url is not configured. eShop.Mcp does not run without an authorization server.");
+}
 
 builder.Services
     .AddAuthentication(options =>
