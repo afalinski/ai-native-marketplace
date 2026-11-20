@@ -64,6 +64,9 @@ public sealed class ScriptedChatClient : IChatClient
             return turn switch
             {
                 CallTurn c => [new FunctionCallContent($"call_{++_callCounter}", c.Tool, new Dictionary<string, object?>(c.Args))],
+                CallsTurn m => m.Items
+                    .Select(c => (AIContent)new FunctionCallContent($"call_{++_callCounter}", c.Tool, new Dictionary<string, object?>(c.Args)))
+                    .ToList(),
                 SayTurn s => [new TextContent(s.Text)],
                 _ => [new TextContent("[script finished]")],
             };
