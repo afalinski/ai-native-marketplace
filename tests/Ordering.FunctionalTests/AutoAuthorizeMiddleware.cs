@@ -29,7 +29,9 @@ class AutoAuthorizeMiddleware
             }
         }
 
-        httpContext.User.AddIdentity(identity);
+        // Replace the principal: AddIdentity keeps the anonymous identity first, so User.Identity.IsAuthenticated
+        // is false and PolicyEvaluator turns a failed policy into a Challenge (401) instead of a Forbid (403).
+        httpContext.User = new ClaimsPrincipal(identity);
 
         await _next.Invoke(httpContext);
     }
