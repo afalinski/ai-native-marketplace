@@ -1,4 +1,5 @@
-﻿using FluentValidation;
+﻿using eShop.Ordering.API.Extensions;
+using FluentValidation;
 
 internal static class Extensions
 {
@@ -8,6 +9,7 @@ internal static class Extensions
         
         // Add the authentication services to DI
         builder.AddDefaultAuthentication();
+        services.AddAuthorization(options => options.AddPolicy(CancelOrderPolicy.Name, CancelOrderPolicy.Configure));
 
         // Pooling is disabled because of the following error:
         // Unhandled exception. System.InvalidOperationException:

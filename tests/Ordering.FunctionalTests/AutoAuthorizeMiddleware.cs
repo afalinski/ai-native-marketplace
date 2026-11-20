@@ -19,6 +19,16 @@ class AutoAuthorizeMiddleware
         identity.AddClaim(new Claim("unique_name", IDENTITY_ID));
         identity.AddClaim(new Claim(ClaimTypes.Name, IDENTITY_ID));
 
+        if (httpContext.Request.Headers.TryGetValue("x-test-delegated", out var delegated))
+        {
+            identity.AddClaim(new Claim("act", "{\"client_id\":\"eshop-mcp\"}"));
+            identity.AddClaim(new Claim("aud", "orders"));
+            if (delegated.ToString().Contains("support"))
+            {
+                identity.AddClaim(new Claim("role", "support"));
+            }
+        }
+
         httpContext.User.AddIdentity(identity);
 
         await _next.Invoke(httpContext);
