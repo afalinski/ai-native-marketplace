@@ -42,7 +42,7 @@ public static class ChatEndpoints
             response.Headers[ConversationIdHeader] = conversationId;
             await chat.RunAsync(http.User, conversationId, request.Message, sink, ct);
         }
-        catch (InvalidOperationException) when (!sink.Started)
+        catch (MissingSubjectException) when (!sink.Started)
         {
             response.Headers.Remove(ConversationIdHeader);
             return Results.Unauthorized();

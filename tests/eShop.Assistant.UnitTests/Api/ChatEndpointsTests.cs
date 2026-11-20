@@ -51,6 +51,7 @@ public class ChatEndpointsTests
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment(environment);
+            b.UseSetting("Identity:Url", "http://identity.test");
             b.ConfigureTestServices(services =>
             {
                 services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("Test", null);

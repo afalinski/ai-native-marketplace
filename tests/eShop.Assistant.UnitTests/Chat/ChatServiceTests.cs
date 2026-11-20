@@ -225,7 +225,7 @@ public class ChatServiceTests
         var service = Create(client, Tool("search_catalog"));
         var anonymous = new ClaimsPrincipal(new ClaimsIdentity([new Claim("role", "support")], "test"));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<MissingSubjectException>(
             () => service.RunAsync(anonymous, null, "hi", new ListSink(), TestContext.CancellationToken));
 
         Assert.IsEmpty(client.Requests);

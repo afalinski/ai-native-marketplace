@@ -27,7 +27,7 @@ public sealed class ChatService(
         var sub = user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrEmpty(sub))
         {
-            throw new InvalidOperationException("The user has no subject claim.");
+            throw new MissingSubjectException();
         }
 
         var id = store.GetOrCreate(sub, conversationId);
