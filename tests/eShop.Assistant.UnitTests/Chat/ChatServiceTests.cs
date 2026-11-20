@@ -195,4 +195,54 @@ public class ChatServiceTests
         Assert.IsFalse(error.Message.Contains("secret", StringComparison.Ordinal));
         Assert.IsInstanceOfType<DoneEvent>(sink.Events[^1]);
     }
+
+    [TestMethod]
+    public void ChatService_History_TrimNeverSplitsToolExchange()
+    {
+        var store = new ConversationStore(Options.Create(Opts));
+        store.Append("alice", "c1",
+        [
+            new ChatMessage(ChatRole.User, "q"),
+            new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call_1", "search_catalog")]),
+            new ChatMessage(ChatRole.Tool, [new FunctionResultContent("call_1", "ok")]),
+            new ChatMessage(ChatRole.Assistant, "answer"),
+        ]);
+        store.Append("alice", "c1", Enumerable.Range(0, 17).Select(i => new ChatMessage(i % 2 == 0 ? ChatRole.User : ChatRole.Assistant, $"m{i}")));
+
+        var window = store.History("alice", "c1");
+
+        Assert.AreEqual(ChatRole.User, window[0].Role);
+        Assert.IsLessThanOrEqualTo(20, window.Count);
+        var calls = window.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Select(c => c.CallId).ToList();
+        var results = window.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(c => c.CallId).ToList();
+        CollectionAssert.AreEquivalent(calls, results);
+    }
+
+    [TestMethod]
+    public async Task ChatService_MissingSub_FailsClosed_NoModelCall()
+    {
+        var client = new ScriptedChatClient([ScriptedTurn.Say("hi")]);
+        var service = Create(client, Tool("search_catalog"));
+        var anonymous = new ClaimsPrincipal(new ClaimsIdentity([new Claim("role", "support")], "test"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.RunAsync(anonymous, null, "hi", new ListSink(), TestContext.CancellationToken));
+
+        Assert.IsEmpty(client.Requests);
+    }
+
+    [TestMethod]
+    [DataRow("has space")]
+    [DataRow("../x")]
+    [DataRow("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    public async Task ChatService_InvalidConversationId_Rejected_NoModelCall(string id)
+    {
+        var client = new ScriptedChatClient([ScriptedTurn.Say("hi")]);
+        var service = Create(client, Tool("search_catalog"));
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => service.RunAsync(User("alice"), id, "hi", new ListSink(), TestContext.CancellationToken));
+
+        Assert.IsEmpty(client.Requests);
+    }
 }

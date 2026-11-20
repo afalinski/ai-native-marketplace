@@ -24,7 +24,12 @@ public sealed class ChatService(
     public async Task<string> RunAsync(
         ClaimsPrincipal user, string? conversationId, string message, IChatEventSink sink, CancellationToken ct)
     {
-        var sub = user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "unknown";
+        var sub = user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(sub))
+        {
+            throw new InvalidOperationException("The user has no subject claim.");
+        }
+
         var id = store.GetOrCreate(sub, conversationId);
 
         try
@@ -45,7 +50,7 @@ public sealed class ChatService(
             var system = prompts.Build(role, allowed.Select(t => t.Name).ToList());
             var userMessage = new ChatMessage(ChatRole.User, message);
             var messages = new List<ChatMessage> { new(ChatRole.System, system) };
-            messages.AddRange(store.History(sub, id).TakeLast(_options.HistoryMessages));
+            messages.AddRange(store.History(sub, id));
             messages.Add(userMessage);
 
             var chatOptions = new ChatOptions { Tools = allowed, MaxOutputTokens = _options.MaxOutputTokens };

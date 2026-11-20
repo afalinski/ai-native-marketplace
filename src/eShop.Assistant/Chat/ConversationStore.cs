@@ -9,8 +9,20 @@ public sealed class ConversationStore(IOptions<AssistantOptions> options)
 {
     private readonly ConcurrentDictionary<(string Sub, string Id), List<ChatMessage>> _conversations = new();
 
-    public string GetOrCreate(string sub, string? conversationId) =>
-        string.IsNullOrWhiteSpace(conversationId) ? Guid.NewGuid().ToString("N") : conversationId;
+    public string GetOrCreate(string sub, string? conversationId)
+    {
+        if (string.IsNullOrEmpty(conversationId))
+        {
+            return Guid.NewGuid().ToString("N");
+        }
+
+        if (conversationId.Length > 64 || !conversationId.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+        {
+            throw new ArgumentException("The conversation id is not valid.", nameof(conversationId));
+        }
+
+        return conversationId;
+    }
 
     public IReadOnlyList<ChatMessage> History(string sub, string conversationId)
     {
@@ -36,6 +48,10 @@ public sealed class ConversationStore(IOptions<AssistantOptions> options)
             {
                 list.RemoveRange(0, extra);
             }
+
+            // Never start a window inside a tool exchange: the API rejects orphan tool results.
+            var lead = list.FindIndex(m => m.Role == ChatRole.User);
+            list.RemoveRange(0, lead < 0 ? list.Count : lead);
         }
     }
 }
