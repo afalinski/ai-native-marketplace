@@ -21,10 +21,9 @@ builder.Services.AddSingleton(sp => new ReadOnlyDb(
     sp.GetRequiredKeyedService<NpgsqlDataSource>("catalogdb-readonly"),
     sp.GetRequiredKeyedService<NpgsqlDataSource>("orderingdb-readonly")));
 
-// Identity:Url and Identity:ClientSecret are read when the first token is requested, so the server starts without them.
-builder.Services.TryAddSingleton(TimeProvider.System);
-builder.Services.AddHttpClient(ClientCredentialsTokenProvider.HttpClientName);
-builder.Services.AddSingleton<ClientCredentialsTokenProvider>();
+// Identity:ClientSecret is read when a token is exchanged, so the server starts without it.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddOrderingTokenExchanger();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<CancelConfirmation>();
 builder.Services.AddOrderingClient();

@@ -9,17 +9,18 @@ namespace eShop.Mcp.Ordering;
 public sealed class OrderingApiClient : IOrderingCommands
 {
     private readonly HttpClient _http;
-    private readonly ClientCredentialsTokenProvider _tokens;
+    private readonly OrderingTokenExchanger _exchanger;
 
-    public OrderingApiClient(HttpClient http, ClientCredentialsTokenProvider tokens)
+    public OrderingApiClient(HttpClient http, OrderingTokenExchanger exchanger)
     {
         _http = http;
-        _tokens = tokens;
+        _exchanger = exchanger;
     }
 
-    public async Task CancelOrderAsync(int orderId, Guid requestId, CancellationToken ct)
+    public async Task CancelOrderAsync(int orderId, Guid requestId, string userAccessToken, CancellationToken ct)
     {
-        var token = await _tokens.GetTokenAsync(ct);
+        // One exchange per call: the Ordering token is for this user and this cancel only.
+        var token = await _exchanger.ExchangeAsync(userAccessToken, ct);
 
         using var request = new HttpRequestMessage(HttpMethod.Put, "api/orders/cancel?api-version=1.0")
         {
@@ -51,11 +52,6 @@ public sealed class OrderingApiClient : IOrderingCommands
         {
             if (!response.IsSuccessStatusCode)
             {
-                if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-                {
-                    _tokens.Invalidate();
-                }
-
                 throw new OrderingApiException($"Ordering.API returned {(int)response.StatusCode}.", (int)response.StatusCode);
             }
         }

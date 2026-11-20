@@ -32,7 +32,7 @@ dotnet user-secrets set "Parameters:mcp-client-secret" "<choose a secret>" --pro
 
 - `mcp-readonly-password` is the password of the Postgres role `mcp_readonly`.
 - To read the generated values, run `dotnet user-secrets list --project src/eShop.AppHost` after the first start. `eval/mcp/setup-db.ps1` needs the same `mcp-readonly-password`, so either read it from there or set it with the command above before the first start.
-- `mcp-client-secret` is the secret of the Identity.API client `eshop-mcp`. The server uses it to get a token for Ordering.API.
+- `mcp-client-secret` is the secret of the Identity.API client `eshop-mcp`. The server uses it to exchange the caller's token for a token for Ordering.API.
 
 ### Normal mode
 
@@ -94,7 +94,7 @@ Reads:
 
 Action:
 
-- **4. Cancel only through the API.** `cancel_order` never touches the database. It calls Ordering.API with a client-credentials token (client `eshop-mcp`, scope `orders`). The domain rules run as normal.
+- **4. Cancel only through the API.** `cancel_order` never touches the database. It exchanges the caller's token for an Ordering.API token (RFC 8693 token exchange, client `eshop-mcp`, scope `orders`) and calls Ordering.API with it. The domain rules run as normal.
 - **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason.
 - **6. Signed state.** The question carries a `requestState`. It is signed, valid for 5 minutes, and bound to the order id and the reason. An answer without a matching state is refused, with no database read and no API call.
 - **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent.

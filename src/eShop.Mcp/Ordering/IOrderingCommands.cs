@@ -3,7 +3,7 @@ namespace eShop.Mcp.Ordering;
 // The only way the MCP server changes anything: through Ordering.API, never through the database.
 public interface IOrderingCommands
 {
-    Task CancelOrderAsync(int orderId, Guid requestId, CancellationToken ct);
+    Task CancelOrderAsync(int orderId, Guid requestId, string userAccessToken, CancellationToken ct);
 }
 
 public sealed class OrderingApiException : Exception
