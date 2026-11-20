@@ -1,0 +1,118 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text.Json;
+
+using ModelContextProtocol.Client;
+
+namespace eShop.Mcp.FunctionalTests;
+
+[Collection(McpDatabaseCollection.Name)]
+public sealed class McpAuthTests : IAsyncLifetime
+{
+    private readonly McpDatabaseFixture _fixture;
+    private McpServerFactory _factory = default!;
+
+    public McpAuthTests(McpDatabaseFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    public async ValueTask InitializeAsync()
+    {
+        await _fixture.SeedAsync();
+        _factory = new McpServerFactory(_fixture.ReadOnlyCatalogCs, _fixture.ReadOnlyOrderingCs);
+    }
+
+    public async ValueTask DisposeAsync() => await _factory.DisposeAsync();
+
+    private static StringContent InitializeBody() => new(
+        """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}""",
+        System.Text.Encoding.UTF8,
+        "application/json");
+
+    private async Task<HttpResponseMessage> PostInitializeAsync(string? token)
+    {
+        using var http = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = InitializeBody() };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return await http.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task WrongAudience_401()
+    {
+        var response = await PostInitializeAsync(TestTokens.Create("orders", "u", "support"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task NoToken_401_WithResourceMetadataHeader()
+    {
+        var response = await PostInitializeAsync(null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains("resource_metadata", string.Join(" ", response.Headers.WwwAuthenticate.Select(h => h.ToString())));
+    }
+
+    [Fact]
+    public async Task ResourceMetadata_ListsIdentityAsAuthorizationServer()
+    {
+        using var http = _factory.CreateClient();
+        var response = await http.GetAsync("/.well-known/oauth-protected-resource/mcp");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var servers = doc.RootElement.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString()).ToList();
+        Assert.EndsWith("/mcp", doc.RootElement.GetProperty("resource").GetString());
+        Assert.Contains("https://identity.test", servers.Select(s => s!.TrimEnd('/')));
+    }
+
+    [Fact]
+    public async Task Customer_ListsOnlySearchCatalog()
+    {
+        await using var client = await _factory.CreateClientAsync(role: null);
+
+        var tools = await client.ListToolsAsync();
+
+        Assert.Equal(["search_catalog"], tools.Select(t => t.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task Customer_FindStuckOrders_Forbidden()
+    {
+        await using var client = await _factory.CreateClientAsync(role: null);
+
+        var failed = false;
+        try
+        {
+            var result = await client.CallToolAsync("find_stuck_orders", new Dictionary<string, object?>());
+            failed = result.IsError == true;
+        }
+        catch (ModelContextProtocol.McpException)
+        {
+            failed = true;
+        }
+
+        Assert.True(failed);
+    }
+
+    [Fact]
+    public async Task Support_ListsSixTools()
+    {
+        await using var client = await _factory.CreateClientAsync();
+
+        var tools = await client.ListToolsAsync();
+
+        Assert.Equal(6, tools.Count);
+    }
+}

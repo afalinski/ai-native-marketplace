@@ -3,8 +3,11 @@ using eShop.Mcp.Ordering;
 using eShop.Mcp.Tools;
 using eShop.ServiceDefaults;
 
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+
+using ModelContextProtocol.AspNetCore.Authentication;
 
 using Npgsql;
 
@@ -26,9 +29,39 @@ builder.Services.AddDataProtection();
 builder.Services.AddSingleton<CancelConfirmation>();
 builder.Services.AddOrderingClient();
 
+// Fail closed: without Identity:Url the server would have nobody to trust, so it does not start.
+var identityUrl = builder.Configuration["Identity:Url"]
+    ?? throw new InvalidOperationException("Identity:Url is not configured. eShop.Mcp does not run without an authorization server.");
+
+builder.Services
+    .AddAuthentication(options =>
+    {
+        options.DefaultChallengeScheme = McpAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    })
+    .AddJwtBearer(options =>
+    {
+        options.Authority = identityUrl;
+        options.Audience = "eshop-mcp";
+        options.RequireHttpsMetadata = false;
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters.ValidateAudience = true;
+        options.TokenValidationParameters.RoleClaimType = "role";
+    })
+    .AddMcp(options =>
+    {
+        options.ResourceMetadata = new()
+        {
+            AuthorizationServers = { identityUrl },
+            ScopesSupported = ["eshop-mcp"],
+        };
+    });
+builder.Services.AddAuthorization();
+
 builder.Services
     .AddMcpServer(options => options.ServerInfo = new() { Name = "eshop", Version = "1.0.0" })
     .WithHttpTransport()
+    .AddAuthorizationFilters()
     .WithToolsFromAssembly()
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly();
@@ -39,8 +72,11 @@ var app = builder.Build();
 await ReadOnlyRoleGuard.EnsureAsync(app.Services.GetRequiredKeyedService<NpgsqlDataSource>("catalogdb-readonly"), CancellationToken.None);
 await ReadOnlyRoleGuard.EnsureAsync(app.Services.GetRequiredKeyedService<NpgsqlDataSource>("orderingdb-readonly"), CancellationToken.None);
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapDefaultEndpoints();
-app.MapMcp("/mcp");
+app.MapMcp("/mcp").RequireAuthorization();
 
 app.Run();
 
