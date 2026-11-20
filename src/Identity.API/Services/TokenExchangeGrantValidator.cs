@@ -72,9 +72,16 @@ public class TokenExchangeGrantValidator : IExtensionGrantValidator
         }
 
         var act = new JsonObject { ["client_id"] = callerId };
-        var previousAct = claims.FirstOrDefault(c => c.Type == JwtClaimTypes.Actor);
-        if (previousAct is not null)
+        var previousActs = claims.Where(c => c.Type == JwtClaimTypes.Actor).ToList();
+        if (previousActs.Count > 1)
         {
+            Fail(context, TokenRequestErrors.InvalidGrant, callerId, "subject token has several act claims");
+            return;
+        }
+
+        if (previousActs.Count == 1)
+        {
+            var previousAct = previousActs[0];
             JsonNode previous;
             try
             {

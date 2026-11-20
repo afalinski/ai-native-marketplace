@@ -16,7 +16,7 @@ public class TokenExchangeGrantValidatorTests
 {
     private const string AccessTokenType = "urn:ietf:params:oauth:token-type:access_token";
 
-    public TestContext TestContext { get; set; } = null!;
+    private readonly ITokenValidator _tokenValidator = Substitute.For<ITokenValidator>();
 
     [TestMethod]
     public async Task ValidExchange_ReturnsSubjectAndAct()
@@ -24,6 +24,7 @@ public class TokenExchangeGrantValidatorTests
         var context = await ExchangeAsync("eshop-assistant", ["assistant"], "eshop-mcp");
 
         Assert.IsFalse(context.Result.IsError, context.Result.Error);
+        await _tokenValidator.Received(1).ValidateAccessTokenAsync("the-subject-token", Arg.Any<string>());
         Assert.AreEqual("42", context.Result.Subject.FindFirst(JwtClaimTypes.Subject)?.Value);
         var claim = ActClaim(context);
         Assert.AreEqual(IdentityServerConstants.ClaimValueTypes.Json, claim.ValueType);
@@ -50,6 +51,32 @@ public class TokenExchangeGrantValidatorTests
     {
         var bad = new Claim("act", "not json", IdentityServerConstants.ClaimValueTypes.Json);
         var context = await ExchangeAsync("eshop-mcp", ["eshop-mcp"], "orders", extraClaims: [bad]);
+
+        AssertError(context, "invalid_grant");
+    }
+
+    [TestMethod]
+    [DataRow("[]")]
+    [DataRow("\"text\"")]
+    [DataRow("42")]
+    [DataRow("null")]
+    public async Task NonObjectPreviousAct_InvalidGrant(string value)
+    {
+        var bad = new Claim("act", value, IdentityServerConstants.ClaimValueTypes.Json);
+        var context = await ExchangeAsync("eshop-mcp", ["eshop-mcp"], "orders", extraClaims: [bad]);
+
+        AssertError(context, "invalid_grant");
+    }
+
+    [TestMethod]
+    public async Task MultipleActClaims_InvalidGrant()
+    {
+        Claim[] acts =
+        [
+            new Claim("act", "{\"client_id\":\"eshop-assistant\"}", IdentityServerConstants.ClaimValueTypes.Json),
+            new Claim("act", "{\"client_id\":\"other\"}", IdentityServerConstants.ClaimValueTypes.Json),
+        ];
+        var context = await ExchangeAsync("eshop-mcp", ["eshop-mcp"], "orders", extraClaims: acts);
 
         AssertError(context, "invalid_grant");
     }
@@ -161,8 +188,7 @@ public class TokenExchangeGrantValidatorTests
         }
         claims.AddRange(extraClaims ?? []);
 
-        var tokenValidator = Substitute.For<ITokenValidator>();
-        tokenValidator.ValidateAccessTokenAsync(Arg.Any<string>(), Arg.Any<string>())
+        _tokenValidator.ValidateAccessTokenAsync(Arg.Any<string>(), Arg.Any<string>())
             .Returns(new TokenValidationResult
             {
                 IsError = !validToken,
@@ -185,7 +211,7 @@ public class TokenExchangeGrantValidatorTests
             },
         };
 
-        var validator = new TokenExchangeGrantValidator(tokenValidator, NullLogger<TokenExchangeGrantValidator>.Instance);
+        var validator = new TokenExchangeGrantValidator(_tokenValidator, NullLogger<TokenExchangeGrantValidator>.Instance);
         await validator.ValidateAsync(context);
         return context;
     }
