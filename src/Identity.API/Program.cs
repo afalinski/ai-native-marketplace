@@ -27,12 +27,16 @@ builder.Services.AddIdentityServer(options =>
 
     // TODO: Remove this line in production.
     options.KeyManagement.Enabled = false;
+
+    // The subject token of a token exchange is a bearer credential: keep it out of the logs.
+    options.Logging.TokenRequestSensitiveValuesFilter.Add("subject_token");
 })
 .AddInMemoryIdentityResources(Config.GetResources())
 .AddInMemoryApiScopes(Config.GetApiScopes())
 .AddInMemoryApiResources(Config.GetApis())
 .AddInMemoryClients(Config.GetClients(builder.Configuration))
 .AddAspNetIdentity<ApplicationUser>()
+.AddExtensionGrantValidator<TokenExchangeGrantValidator>()
 // TODO: Not recommended for production - you need to store your key material somewhere secure
 .AddDeveloperSigningCredential();
 
