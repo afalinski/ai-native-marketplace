@@ -2,6 +2,8 @@
 {
     public class ProfileService : IProfileService
     {
+        private const string TokenExchangeGrantType = "urn:ietf:params:oauth:grant-type:token-exchange";
+
         private readonly UserManager<ApplicationUser> _userManager;
 
         public ProfileService(UserManager<ApplicationUser> userManager)
@@ -19,8 +21,19 @@
             if (user == null)
                 throw new ArgumentException("Invalid subject identifier");
 
-            var claims = GetClaimsFromUser(user);
-            context.IssuedClaims = claims.ToList();
+            var claims = GetClaimsFromUser(user).ToList();
+
+            foreach (var role in await _userManager.GetRolesAsync(user))
+                claims.Add(new Claim(JwtClaimTypes.Role, role));
+
+            // The token exchange grant validator puts the act claim on the subject.
+            // Copy it only for exchanged tokens, never for a normal login.
+            var isExchange = subject.Claims.Any(c => c.Type == JwtClaimTypes.AuthenticationMethod && c.Value == TokenExchangeGrantType);
+            var act = subject.Claims.FirstOrDefault(c => c.Type == "act");
+            if (isExchange && act != null)
+                claims.Add(new Claim("act", act.Value, IdentityServerConstants.ClaimValueTypes.Json));
+
+            context.IssuedClaims = claims;
         }
 
         public async Task IsActiveAsync(IsActiveContext context)
