@@ -2,14 +2,19 @@
 {
     public class Config
     {
+        // RFC 8693 token exchange grant type, shared with the exchange validator.
+        public const string TokenExchangeGrantType = "urn:ietf:params:oauth:grant-type:token-exchange";
+
         // ApiResources define the apis in your system
         public static IEnumerable<ApiResource> GetApis()
         {
             return new List<ApiResource>
             {
-                new ApiResource("orders", "Orders Service"),
+                new ApiResource("orders", "Orders Service") { Scopes = { "orders" }, UserClaims = { "role" } },
                 new ApiResource("basket", "Basket Service"),
                 new ApiResource("webhooks", "Webhooks registration Service"),
+                new ApiResource("assistant", "eShop Assistant") { Scopes = { "assistant" }, UserClaims = { "role" } },
+                new ApiResource("eshop-mcp", "eShop MCP Server") { Scopes = { "eshop-mcp" }, UserClaims = { "role" } },
             };
         }
 
@@ -22,6 +27,8 @@
                 new ApiScope("orders", "Orders Service"),
                 new ApiScope("basket", "Basket Service"),
                 new ApiScope("webhooks", "Webhooks registration Service"),
+                new ApiScope("assistant", "eShop Assistant"),
+                new ApiScope("eshop-mcp", "eShop MCP Server"),
             };
         }
 
@@ -188,7 +195,7 @@
                 }
             };
 
-            // Machine client of the eShop.Mcp server (cancel_order). Only registered when a secret is configured.
+            // MCP server: exchanges the incoming user token for an orders token. Only registered when a secret is configured.
             var mcpClientSecret = configuration["McpClientSecret"];
             if (!string.IsNullOrEmpty(mcpClientSecret))
             {
@@ -196,7 +203,7 @@
                 {
                     ClientId = "eshop-mcp",
                     ClientName = "eShop MCP Server",
-                    AllowedGrantTypes = GrantTypes.ClientCredentials,
+                    AllowedGrantTypes = { TokenExchangeGrantType },
                     ClientSecrets =
                     {
                         new Secret(mcpClientSecret.Sha256())
@@ -204,6 +211,53 @@
                     AllowedScopes =
                     {
                         "orders"
+                    },
+                    AccessTokenLifetime = 300
+                });
+            }
+
+            // Assistant host: exchanges the user token for an eshop-mcp token. Only registered when a secret is configured.
+            var assistantClientSecret = configuration["AssistantClientSecret"];
+            if (!string.IsNullOrEmpty(assistantClientSecret))
+            {
+                clients.Add(new Client
+                {
+                    ClientId = "eshop-assistant",
+                    ClientName = "eShop Assistant",
+                    AllowedGrantTypes = { TokenExchangeGrantType },
+                    ClientSecrets =
+                    {
+                        new Secret(assistantClientSecret.Sha256())
+                    },
+                    AllowedScopes =
+                    {
+                        "eshop-mcp"
+                    },
+                    AccessTokenLifetime = 300
+                });
+            }
+
+            // Assistant SPA: public client, code flow with PKCE. Only registered when its URL is configured.
+            var assistantUiClient = configuration["AssistantUiClient"];
+            if (!string.IsNullOrEmpty(assistantUiClient))
+            {
+                clients.Add(new Client
+                {
+                    ClientId = "eshop-assistant-ui",
+                    ClientName = "eShop Assistant UI",
+                    AllowedGrantTypes = GrantTypes.Code,
+                    RequireClientSecret = false,
+                    RequirePkce = true,
+                    RequireConsent = false,
+                    AllowAccessTokensViaBrowser = true,
+                    RedirectUris = { $"{assistantUiClient}/auth/callback" },
+                    PostLogoutRedirectUris = { $"{assistantUiClient}/" },
+                    AllowedCorsOrigins = { assistantUiClient },
+                    AllowedScopes =
+                    {
+                        IdentityServerConstants.StandardScopes.OpenId,
+                        IdentityServerConstants.StandardScopes.Profile,
+                        "assistant"
                     }
                 });
             }
