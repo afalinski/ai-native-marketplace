@@ -1,3 +1,4 @@
+#nullable enable
 using System.Linq;
 using eShop.Assistant.Llm;
 using Microsoft.Extensions.AI;
@@ -7,6 +8,8 @@ namespace eShop.Assistant.UnitTests.Llm;
 [TestClass]
 public class ScriptedChatClientTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     private static readonly ChatMessage[] Hello = [new(ChatRole.User, "hello")];
 
     [TestMethod]
@@ -19,9 +22,9 @@ public class ScriptedChatClientTests
             ScriptedTurn.Say("done"),
         ]);
 
-        var first = await client.GetResponseAsync(Hello);
-        var second = await client.GetResponseAsync(Hello);
-        var third = await client.GetResponseAsync(Hello);
+        var first = await client.GetResponseAsync(Hello, null, TestContext.CancellationToken);
+        var second = await client.GetResponseAsync(Hello, null, TestContext.CancellationToken);
+        var third = await client.GetResponseAsync(Hello, null, TestContext.CancellationToken);
 
         var call1 = first.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Single();
         var call2 = second.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Single();
@@ -40,9 +43,9 @@ public class ScriptedChatClientTests
         var messages = new List<ChatMessage> { new(ChatRole.User, "one") };
         var options = new ChatOptions { MaxOutputTokens = 1024 };
 
-        await client.GetResponseAsync(messages, options);
+        await client.GetResponseAsync(messages, options, TestContext.CancellationToken);
         messages.Add(new ChatMessage(ChatRole.Assistant, "a"));
-        await client.GetResponseAsync(messages, null);
+        await client.GetResponseAsync(messages, null, TestContext.CancellationToken);
 
         Assert.HasCount(2, client.Requests);
         Assert.HasCount(1, client.Requests[0]);
@@ -54,12 +57,12 @@ public class ScriptedChatClientTests
     [TestMethod]
     public async Task ReportsUsage()
     {
-        var def = await new ScriptedChatClient([ScriptedTurn.Say("a")]).GetResponseAsync(Hello);
+        var def = await new ScriptedChatClient([ScriptedTurn.Say("a")]).GetResponseAsync(Hello, null, TestContext.CancellationToken);
         Assert.AreEqual(100, def.Usage!.InputTokenCount);
         Assert.AreEqual(50, def.Usage.OutputTokenCount);
 
         var custom = new UsageDetails { InputTokenCount = 7, OutputTokenCount = 3 };
-        var response = await new ScriptedChatClient([ScriptedTurn.Say("a")], custom).GetResponseAsync(Hello);
+        var response = await new ScriptedChatClient([ScriptedTurn.Say("a")], custom).GetResponseAsync(Hello, null, TestContext.CancellationToken);
         Assert.AreEqual(7, response.Usage!.InputTokenCount);
         Assert.AreEqual(3, response.Usage.OutputTokenCount);
     }
@@ -74,12 +77,12 @@ public class ScriptedChatClientTests
         ]);
 
         var updates1 = new List<ChatResponseUpdate>();
-        await foreach (var u in client.GetStreamingResponseAsync(Hello))
+        await foreach (var u in client.GetStreamingResponseAsync(Hello, null, TestContext.CancellationToken))
         {
             updates1.Add(u);
         }
         var updates2 = new List<ChatResponseUpdate>();
-        await foreach (var u in client.GetStreamingResponseAsync(Hello))
+        await foreach (var u in client.GetStreamingResponseAsync(Hello, null, TestContext.CancellationToken))
         {
             updates2.Add(u);
         }
@@ -96,8 +99,29 @@ public class ScriptedChatClientTests
     {
         var client = new ScriptedChatClient([]);
 
-        var response = await client.GetResponseAsync(Hello);
+        var response = await client.GetResponseAsync(Hello, null, TestContext.CancellationToken);
 
         Assert.AreEqual("[script finished]", response.Text);
+    }
+
+    [TestMethod]
+    public async Task CancelledToken_Throws()
+    {
+        var client = new ScriptedChatClient([ScriptedTurn.Say("a")]);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => client.GetResponseAsync(Hello, null, cts.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in client.GetStreamingResponseAsync(Hello, null, cts.Token))
+            {
+            }
+        });
+
+        Assert.IsEmpty(client.Requests);
+        var response = await client.GetResponseAsync(Hello, null, TestContext.CancellationToken);
+        Assert.AreEqual("a", response.Text);
     }
 }
