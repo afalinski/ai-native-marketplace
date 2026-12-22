@@ -42,5 +42,9 @@ Build the pipeline as code that calls `claude -p` with a role. Four decisions of
   - The same signature is reported in the open issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614), for Pro, Max and Team accounts. It shows as a 401 "OAuth access token is invalid" in CI, while the same account works locally. There is no maintainer fix yet.
   - Andrei decided to keep the workflow and the secret as they are, and to review PRs locally with the `code-review` plugin (`/code-review <PR>`) until the issue is fixed or a Console API key is funded.
 
+## Amendment (2026-12-22): CI review runs on manual dispatch
+
+- The pull request trigger of `.github/workflows/claude-code-review.yml` was replaced by manual dispatch, because every run fails on the upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) and a red check on every PR misleads readers. The review path stays the local `/code-review <PR>`.
+
 ## Why
 <!-- Andrei writes this section -->

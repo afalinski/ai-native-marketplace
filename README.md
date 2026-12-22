@@ -1,6 +1,93 @@
 # AI-native marketplace
 
-This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how an AI team works on a repository it has not seen before: discovery, project instructions, guardrails, a custom MCP server and an issue-to-PR pipeline. The application itself is not ours: the code and the project names stay eShop, and the original README is kept at the end.
+This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how an AI team works on a repository it has not seen before. The shop application itself is upstream and is not part of this work: its project names stay eShop, and its original README is kept at the end. Added on top: agent-team discovery, project instructions and guardrails, a custom MCP server, an issue-to-PR agent pipeline and, in progress, a chat assistant that uses the MCP tools for a signed-in user. AI agents (Claude Code) wrote code here by following [specs and plans](docs/superpowers/) kept in the repository. The full diff: [everything added on top of dotnet/eShop](https://github.com/afalinski/ai-native-marketplace/compare/main...ai-workflow).
+
+## For reviewers
+
+### Start here
+
+- [src/eShop.Mcp](src/eShop.Mcp/): the MCP server, with its tools, resources, prompts and one action that needs a human confirmation.
+- [tools/pipeline](tools/pipeline/): the issue-to-PR agent pipeline, where the tests, the round limit and the escalation are plain code.
+- [docs/experiments.md](docs/experiments.md): measured experiments, including the ones that failed.
+- [docs/adr](docs/adr/): the decisions and their trade-offs.
+- [docs/architecture/overview.md](docs/architecture/overview.md): the discovery output, a map of the upstream system with evidence by file and line.
+- (stage 3b, in progress) [src/eShop.Assistant](src/eShop.Assistant/), [src/eShop.Assistant.UI](src/eShop.Assistant.UI/) and [TokenExchangeGrantValidator.cs](src/Identity.API/Services/TokenExchangeGrantValidator.cs): a chat host with a tool policy and approvals, its web UI, and RFC 8693 token exchange that carries the user's identity to the services.
+
+### What is mine and what is upstream
+
+| Path | Origin |
+| --- | --- |
+| `src/eShop.Mcp/` | new |
+| `src/eShop.Assistant/`, `src/eShop.Assistant.UI/` | new (stage 3b, in progress) |
+| `src/Identity.API/` | upstream; changed for token exchange, new clients, role claims and a `support` user |
+| `src/Ordering.API/` | upstream; changed to restrict cancel calls made with exchanged tokens |
+| `src/eShop.AppHost/` | upstream; changed to start the MCP server and the assistant |
+| `tests/eShop.Mcp.FunctionalTests/`, `tests/eShop.Assistant.UnitTests/`, `tests/Identity.UnitTests/`, `tests/eShop.AppHost.UnitTests/` | new |
+| `tests/Ordering.UnitTests/`, `tests/Ordering.FunctionalTests/` | upstream; tests added or adjusted |
+| `tools/pipeline/`, `eval/`, `docs/` | new |
+| `.claude/`, `CLAUDE.md`, `.mcp.json` | new |
+| `.github/workflows/claude-code-review.yml` | new; the other workflows are upstream |
+| `README.md`, `eShop.slnx`, `eShop.Web.slnf`, `Directory.Packages.props`, `.gitignore` | upstream; edited |
+
+Everything else is upstream eShop.
+
+### Run it in 5 minutes
+
+This starts the MCP server and the services it needs. No Claude API key is needed. The first start takes longer, because it pulls container images and builds.
+
+You need the .NET 10 SDK, a running Docker and PowerShell 7. Node.js 22.12 or later is needed only for the assistant UI, which the same command also starts.
+
+1. Start the AppHost and leave it running:
+
+    ```console
+    dotnet run --project src/eShop.AppHost -- --McpEval=true
+    ```
+
+2. Read the generated password of the read-only database role, the value of `Parameters:mcp-readonly-password`:
+
+    ```console
+    dotnet user-secrets list --project src/eShop.AppHost
+    ```
+
+3. When `catalog-api` and `ordering-api` are running, create the role and load the seed data. This is needed once for a new database:
+
+    ```console
+    pwsh eval/mcp/setup-db.ps1 -Password <value>
+    ```
+
+4. On the first start `eshop-mcp` fails, because the role did not exist yet. Restart it from the Aspire dashboard (the link is printed in the terminal).
+
+The server then listens on `http://localhost:5230/mcp` and answers 401 to a request without a token (see Known limits). Tools, resources and security layers: [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md).
+
+### How to check the tests
+
+```console
+dotnet build eShop.Web.slnf
+```
+
+One unit test (MSTest), no Docker:
+
+```console
+dotnet test --project tests/Basket.UnitTests --filter "Name~GetBasketReturnsEmptyForNoUser"
+```
+
+All tests in the solution filter (the `*.FunctionalTests` need Docker):
+
+```console
+dotnet test --solution eShop.Web.slnf
+```
+
+The MCP server tests need Docker and are not in that solution filter, so run them by name:
+
+```console
+dotnet test --project tests/eShop.Mcp.FunctionalTests
+```
+
+One functional test (xUnit v3, Docker):
+
+```console
+dotnet test --project tests/Catalog.FunctionalTests --filter-method "*GetCatalogItemRejectsInvalidId*"
+```
 
 ## What is here
 
@@ -36,10 +123,20 @@ All costs are client-side estimates from `claude -p`, not bills. Sources: [docs/
 
 ## Known limits
 
-- AI review of pull requests in CI does not work yet. The workflow [claude-code-review.yml](.github/workflows/claude-code-review.yml) uses a subscription token, and every run stops on its first request. The same failure is reported in the open upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) ([E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17)). Pull requests are reviewed locally with `/code-review <PR>`.
+- AI review of pull requests in CI does not work yet. The workflow [claude-code-review.yml](.github/workflows/claude-code-review.yml) uses a subscription token, and every run stops on its first request. Since 2026-12-22 it runs only on manual dispatch. The same failure is reported in the open upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) ([E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17)). Pull requests are reviewed locally with `/code-review <PR>`.
 - The "Why" section of [ADR-007](docs/adr/0007-custom-mcp-server.md) and of [ADR-008](docs/adr/0008-agent-pipeline.md) is for the owner to write. ADR-007 is still a draft.
 - The MCP comparison (E10) is a pilot with one run per question.
 - Issue #4 (`POST /api/orders` returns 200 when the create fails) is still open: the live run escalated, and the fix was not merged.
+- Stage 3b added token checks to the MCP server. No OAuth client is registered for Claude Code, so the `eshop` entry in `.mcp.json` does not give it access. The "Connect Claude Code" text in [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md), the [demo script](docs/demo/mcp-cancel-order.md) and the E10 runner configuration date from before that change.
+- `tests/eShop.Mcp.FunctionalTests` is in `eShop.slnx` but not in `eShop.Web.slnf`, so the "all tests" command and the upstream CI workflow skip it.
+
+### Upstream artifacts that look like mistakes
+
+These are for local development only.
+
+- [src/Identity.API/tempkey.jwk](src/Identity.API/tempkey.jwk) is upstream's developer signing key, committed in upstream's first commit.
+- Upstream seeds the development users `alice` and `bob` with the password `Pass123$`. The `support` user added for the assistant is seeded the same way.
+- Upstream sets `RequireHttpsMetadata = false` in its shared authentication defaults and web clients and can run over HTTP. The new MCP server and assistant follow the same setting and listen on plain HTTP.
 
 ## The original eShop
 
