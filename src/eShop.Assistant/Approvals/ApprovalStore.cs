@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -40,7 +41,7 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
                 throw new InvalidOperationException("This conversation already has a pending approval.");
             }
 
-            var approval = new PendingApproval(Guid.NewGuid(), sub, conversationId, tool, new Dictionary<string, object?>(args),
+            var approval = new PendingApproval(Guid.NewGuid(), sub, conversationId, tool, Snapshot(args),
                 time.GetUtcNow() + TimeSpan.FromSeconds(options.Value.ApprovalTimeoutSeconds));
             _entries.Add(approval.Id, new Entry(approval));
             return approval;
@@ -76,26 +77,27 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
         var remaining = entry.Approval.ExpiresAt - time.GetUtcNow();
         try
         {
-            return await entry.Answer.Task.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, time, ct);
+            await entry.Answer.Task.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, time, ct);
         }
         catch (TimeoutException)
         {
-            // An answer that arrived together with the timeout was accepted by TryComplete, so it counts.
-            lock (_lock)
-            {
-                return entry.State == State.Approved;
-            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Nobody will run the tool any more, so the approval must not stay usable.
-            lock (_lock)
+        }
+
+        lock (_lock)
+        {
+            // WaitAsync returns an answered task without looking at the token, so check it here. Nobody will run the tool
+            // after a cancellation or a timeout, so the approval must not stay usable or open for an answer.
+            if (ct.IsCancellationRequested || entry.State == State.Pending)
             {
                 entry.State = State.Cancelled;
                 entry.Answer.TrySetResult(false);
             }
 
-            return false;
+            // An answer that arrived together with the timeout was accepted by TryComplete, so it counts.
+            return entry.State is State.Approved or State.Consumed;
         }
     }
 
@@ -119,6 +121,10 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
             return true;
         }
     }
+
+    // What the user approves must not change or be disposed afterwards.
+    private static ReadOnlyDictionary<string, object?> Snapshot(IReadOnlyDictionary<string, object?> args) =>
+        new(args.ToDictionary(a => a.Key, a => a.Value is JsonElement e ? e.Clone() : a.Value));
 
     private bool IsExpired(Entry entry) => time.GetUtcNow() >= entry.Approval.ExpiresAt;
 

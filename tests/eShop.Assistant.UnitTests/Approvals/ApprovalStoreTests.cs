@@ -230,4 +230,62 @@ public class ApprovalStoreTests
 
         Assert.IsFalse(Consume());
     }
+
+    [TestMethod]
+    public async Task CancelledWaitAfterApproval_ReturnsFalseAndCannotConsume()
+    {
+        var approval = Create();
+        _store.TryComplete(approval.Id, "sub-1", approve: true);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        Assert.IsFalse(await _store.WaitAsync(approval.Id, cts.Token));
+        Assert.IsFalse(Consume());
+    }
+
+    [TestMethod]
+    public async Task TimedOutWait_CannotCompleteLater()
+    {
+        // The timer can fire while the wall clock is still short of the expiry time.
+        var store = new ApprovalStore(new LaggingClock(_time), Options.Create(new AssistantOptions { ApprovalTimeoutSeconds = 300 }));
+        var approval = store.Create("sub-1", "conv-1", "cancel_order", Args());
+        var wait = store.WaitAsync(approval.Id, TestContext.CancellationToken);
+
+        Expire();
+
+        Assert.IsFalse(await wait);
+        Assert.IsFalse(store.TryComplete(approval.Id, "sub-1", approve: true));
+    }
+
+    [TestMethod]
+    public void StoredArgs_CannotBeChanged()
+    {
+        var approval = Create();
+
+        Assert.ThrowsExactly<NotSupportedException>(() => ((IDictionary<string, object?>)approval.Args)["order_id"] = 43);
+    }
+
+    [TestMethod]
+    public void StoredArgs_OutliveTheirJsonDocument()
+    {
+        PendingApproval approval;
+        using (var document = JsonDocument.Parse("""{"order_id":42,"reason":"duplicate"}"""))
+        {
+            approval = Create(args: Args(document.RootElement.GetProperty("order_id"), document.RootElement.GetProperty("reason")));
+        }
+
+        _store.TryComplete(approval.Id, "sub-1", approve: true);
+
+        Assert.IsTrue(Consume());
+    }
+
+    private sealed class LaggingClock(TimeProvider timers) : TimeProvider
+    {
+        private readonly DateTimeOffset _now = timers.GetUtcNow();
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            timers.CreateTimer(callback, state, dueTime, period);
+    }
 }
