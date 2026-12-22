@@ -28,11 +28,17 @@ public static class ChatEndpoints
     }
 
     private static async Task<IResult> PostChat(
-        ChatRequest request, HttpContext http, ChatService chat, CancellationToken ct)
+        ChatRequest request, HttpContext http, ChatService chat, IOptions<AssistantOptions> options, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Message))
         {
             return Results.BadRequest(new { error = "The message is required." });
+        }
+
+        var maxChars = options.Value.MaxMessageChars;
+        if (request.Message.Length > maxChars)
+        {
+            return Results.BadRequest(new { error = $"The message is longer than {maxChars} characters." });
         }
 
         var response = http.Response;
@@ -93,6 +99,7 @@ public static class ChatEndpoints
             model = options.Value.Model,
             role,
             tools = policy.AllowedTools(role),
+            maxMessageChars = options.Value.MaxMessageChars,
         });
     }
 }

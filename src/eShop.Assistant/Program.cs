@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Threading.RateLimiting;
 using Anthropic;
 using eShop.Assistant;
@@ -36,24 +37,32 @@ builder.Services
     {
         options.Authority = identityUrl;
         options.Audience = "assistant";
-        options.RequireHttpsMetadata = false;
+        // Plain HTTP metadata is for local runs only: Development, or an Identity.API on this machine.
+        options.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() || new Uri(identityUrl).IsLoopback);
         options.MapInboundClaims = false;
         options.TokenValidationParameters.ValidateAudience = true;
-        options.TokenValidationParameters.RoleClaimType = "role";
+        options.TokenValidationParameters.RoleClaimType = RoleNames.ClaimType;
         options.TokenValidationParameters.NameClaimType = "sub";
     });
 builder.Services.AddAuthorization();
 
 // A fixed window per user. It is in memory, like the conversations and the approvals.
+var rateWindow = TimeSpan.FromMinutes(1);
 builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limiter.OnRejected = (context, _) =>
+    {
+        context.HttpContext.Response.Headers.RetryAfter =
+            ((int)rateWindow.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+        return ValueTask.CompletedTask;
+    };
     limiter.AddPolicy(ChatEndpoints.ChatRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
         http.User.FindFirst("sub")?.Value ?? string.Empty,
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = http.RequestServices.GetRequiredService<IOptions<AssistantOptions>>().Value.MessagesPerMinute,
-            Window = TimeSpan.FromMinutes(1),
+            Window = rateWindow,
             QueueLimit = 0,
         }));
 });
@@ -78,7 +87,10 @@ if (!string.IsNullOrWhiteSpace(uiOrigin))
         .WithHeaders(HeaderNames.Authorization, HeaderNames.ContentType, ChatEndpoints.ConversationIdHeader)
         .WithExposedHeaders(ChatEndpoints.ConversationIdHeader)));
 }
-builder.Services.Configure<AssistantOptions>(builder.Configuration.GetSection(AssistantOptions.Section));
+builder.Services.AddOptions<AssistantOptions>()
+    .Bind(builder.Configuration.GetSection(AssistantOptions.Section))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
 var assistant = builder.Configuration.GetSection(AssistantOptions.Section).Get<AssistantOptions>() ?? new AssistantOptions();
 

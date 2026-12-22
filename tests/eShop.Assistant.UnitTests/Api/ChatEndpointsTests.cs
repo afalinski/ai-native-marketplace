@@ -118,6 +118,32 @@ public class ChatEndpointsTests
     }
 
     [TestMethod]
+    public async Task TooLongMessage_400()
+    {
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        using var response = await client.SendAsync(Post(new string('a', 4001)), TestContext.CancellationToken);
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        // Refused before the stream: no conversation was opened.
+        Assert.AreEqual("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.IsFalse(response.Headers.Contains("X-Conversation-Id"));
+        Assert.Contains("4000", await response.Content.ReadAsStringAsync(TestContext.CancellationToken));
+    }
+
+    [TestMethod]
+    public async Task MessageAtTheLimit_IsAccepted()
+    {
+        await using var factory = CreateFactory();
+        using var client = factory.CreateClient();
+
+        using var response = await client.SendAsync(Post(new string('a', 4000)), TestContext.CancellationToken);
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [TestMethod]
     public async Task Info_ReportsScriptedModeAndRole()
     {
         await using var factory = CreateFactory();
@@ -134,6 +160,7 @@ public class ChatEndpointsTests
         Assert.AreEqual("support", json.RootElement.GetProperty("role").GetString());
         var tools = json.RootElement.GetProperty("tools").EnumerateArray().Select(e => e.GetString()).ToList();
         CollectionAssert.Contains(tools, "cancel_order");
+        Assert.AreEqual(4000, json.RootElement.GetProperty("maxMessageChars").GetInt32());
     }
 
     [TestMethod]

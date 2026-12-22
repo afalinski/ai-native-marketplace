@@ -1,3 +1,4 @@
+using IdentityModel;
 using IdentityModel.Client;
 
 namespace eShop.Assistant.Identity;
@@ -29,7 +30,7 @@ public class McpTokenExchanger(HttpClient http, IConfiguration configuration, Ti
                     ClientId = "eshop-assistant",
                     ClientSecret = secret,
                     SubjectToken = subjectToken,
-                    SubjectTokenType = "urn:ietf:params:oauth:token-type:access_token",
+                    SubjectTokenType = OidcConstants.TokenTypeIdentifiers.AccessToken,
                     Scope = "eshop-mcp",
                 },
                 ct);

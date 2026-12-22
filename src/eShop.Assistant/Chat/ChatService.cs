@@ -36,33 +36,19 @@ public sealed class ChatService(
         {
             var role = policy.RoleOf(user);
             var context = new PolicyCallContext(sub, role, id);
-            var allowedNames = policy.AllowedTools(role);
+            var tools = await UserToolset.BuildAsync(
+                toolSource, user, policy, role,
+                tool => new PolicyFunction(tool, context, policy, gate, sink, logger, _options.ToolResultMaxChars), ct);
 
-            var source = await toolSource.GetToolsAsync(user, ct);
-            var allowed = new List<AITool>();
-            var hidden = new List<AITool>();
-            foreach (var tool in source)
-            {
-                (allowedNames.Contains(tool.Name) ? allowed : hidden).Add(Wrap(tool));
-            }
-
-            // The server does not list tools the user may not call. Without a placeholder, a call to one would be
-            // rejected as an unknown function, with no trace event and no audit line. Placeholders are never
-            // advertised: the model is not told about tools that cannot work.
-            var listed = source.Select(t => t.Name).ToHashSet();
-            hidden.AddRange(policy.KnownTools().Where(name => !listed.Contains(name)).Select(name => Wrap(new UnavailableFunction(name))));
-
-            PolicyFunction Wrap(AIFunction tool) =>
-                new(tool, context, policy, gate, sink, logger, _options.ToolResultMaxChars);
-
-            var system = prompts.Build(role, allowed.Select(t => t.Name).ToList());
+            var system = prompts.Build(role, tools.AllowedNames);
             var userMessage = new ChatMessage(ChatRole.User, message);
             var messages = new List<ChatMessage> { new(ChatRole.System, system) };
             messages.AddRange(store.History(sub, id));
             messages.Add(userMessage);
 
-            var chatOptions = new ChatOptions { Tools = allowed, MaxOutputTokens = _options.MaxOutputTokens };
-            using var client = ChatPipeline.Build(model, _options, hidden, out var budget);
+            var chatOptions = new ChatOptions { Tools = tools.Allowed, MaxOutputTokens = _options.MaxOutputTokens };
+            // Not disposed: the pipeline would dispose the model client, which outlives the turn.
+            var client = ChatPipeline.Build(model, _options, tools.Hidden, out var budget);
             budget.ResetTurn();
 
             var updates = new List<ChatResponseUpdate>();

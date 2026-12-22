@@ -245,6 +245,10 @@ public class ApprovalsEndpointTests
             statuses.Add(response.StatusCode);
         }
 
+        using var limited = Chat("hi");
+        using var limitedResponse = await client.SendAsync(limited, TestContext.CancellationToken);
+        Assert.AreEqual(TimeSpan.FromSeconds(60), limitedResponse.Headers.RetryAfter?.Delta);
+
         using var other = Chat("hi", "u2");
         using var otherResponse = await client.SendAsync(other, TestContext.CancellationToken);
         using var info = Request(HttpMethod.Get, "/api/info", "u1");

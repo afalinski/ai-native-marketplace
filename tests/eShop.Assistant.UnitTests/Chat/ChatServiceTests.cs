@@ -209,6 +209,30 @@ public class ChatServiceTests
         Assert.AreEqual("m12", last[^1].Text);
     }
 
+    // The model client is a singleton in the host: a turn must not dispose it.
+    [TestMethod]
+    public async Task ChatService_DoesNotDisposeTheModel()
+    {
+        var model = new DisposeCountingClient(new ScriptedChatClient([ScriptedTurn.Say("one"), ScriptedTurn.Say("two")]));
+        var service = Create(model, new NoToolSource());
+
+        await service.RunAsync(User("alice"), null, "hi", new ListSink(), TestContext.CancellationToken);
+        await service.RunAsync(User("alice"), null, "again", new ListSink(), TestContext.CancellationToken);
+
+        Assert.AreEqual(0, model.Disposals);
+    }
+
+    private sealed class DisposeCountingClient(IChatClient inner) : DelegatingChatClient(inner)
+    {
+        public int Disposals { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposals++;
+            base.Dispose(disposing);
+        }
+    }
+
     [TestMethod]
     public async Task ChatService_StreamsTextAndEndsWithDone()
     {

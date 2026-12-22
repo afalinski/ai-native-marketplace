@@ -5,8 +5,10 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using eShop.Assistant.Tools;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace eShop.Assistant.UnitTests.Identity;
 
@@ -42,6 +44,37 @@ public class HostAuthenticationTests
         var ex = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
         Assert.Contains("Identity:Url", ex.ToString());
     }
+
+    // Plain HTTP metadata is for local runs only: Development, or an authority on this machine.
+    [TestMethod]
+    [DataRow("Development", "http://identity.test", false)]
+    [DataRow("Production", "http://localhost:5223", false)]
+    [DataRow("Production", "https://identity.test", true)]
+    public void Host_RequiresHttpsMetadata_OutsideLocalRuns(string environment, string identityUrl, bool expected)
+    {
+        using var factory = WithModelKey(environment, identityUrl);
+
+        var options = factory.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+
+        Assert.AreEqual(expected, options.RequireHttpsMetadata);
+    }
+
+    [TestMethod]
+    public void Host_OutsideDevelopment_RefusesPlainHttpIdentityElsewhere()
+    {
+        using var factory = WithModelKey("Production", "http://identity.test");
+        var monitor = factory.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>();
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => monitor.Get(JwtBearerDefaults.AuthenticationScheme));
+    }
+
+    // Outside Development the host starts only with a model key. No call is made with this one.
+    private static WebApplicationFactory<Program> WithModelKey(string environment, string identityUrl) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
+            .UseEnvironment(environment)
+            .UseSetting("Identity:Url", identityUrl)
+            .UseSetting("Assistant:AnthropicApiKey", "test-key"));
 
     [TestMethod]
     public async Task Host_WithMcpUrl_UsesScopedMcpToolSource()

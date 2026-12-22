@@ -1,5 +1,8 @@
 using eShop.Assistant;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace eShop.Assistant.UnitTests;
 
@@ -15,6 +18,7 @@ public class AssistantOptionsTests
         var options = configuration.GetSection(AssistantOptions.Section).Get<AssistantOptions>()!;
 
         Assert.AreEqual("claude-sonnet-5-5", options.Model);
+        Assert.AreEqual(4000, options.MaxMessageChars);
         Assert.AreEqual(8, options.MaxModelCalls);
         Assert.AreEqual(30000, options.TokenBudget);
         Assert.AreEqual(1024, options.MaxOutputTokens);
@@ -29,5 +33,28 @@ public class AssistantOptionsTests
         CollectionAssert.AreEqual(new[] { "search_catalog" }, options.Roles["customer"]);
         CollectionAssert.AreEqual(new[] { "cancel_order" }, options.DestructiveTools);
         Assert.IsTrue(string.IsNullOrEmpty(options.AnthropicApiKey));
+    }
+
+    [TestMethod]
+    [DataRow("MaxMessageChars", "0")]
+    [DataRow("MaxModelCalls", "0")]
+    [DataRow("MaxModelCalls", "1000")]
+    [DataRow("TokenBudget", "0")]
+    [DataRow("MaxOutputTokens", "0")]
+    [DataRow("HistoryMessages", "0")]
+    [DataRow("ToolResultMaxChars", "0")]
+    [DataRow("ModelCallTimeoutSeconds", "0")]
+    [DataRow("MessagesPerMinute", "0")]
+    [DataRow("ApprovalTimeoutSeconds", "-1")]
+    public void InvalidLimit_FailsAtStart(string name, string value)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
+            .UseEnvironment("Development")
+            .UseSetting("Identity:Url", "http://identity.test")
+            .UseSetting($"Assistant:{name}", value));
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+
+        Assert.Contains(name, ex.Message);
     }
 }
