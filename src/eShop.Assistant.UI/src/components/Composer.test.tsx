@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Composer } from './Composer'
 
-const setup = (busy = false) => {
+const setup = (busy = false, maxLength?: number) => {
   const onSend = vi.fn()
   const onStop = vi.fn()
-  render(<Composer busy={busy} onSend={onSend} onStop={onStop} />)
+  render(<Composer busy={busy} onSend={onSend} onStop={onStop} maxLength={maxLength} />)
   const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })
   const type = (value: string) => fireEvent.change(box, { target: { value } })
   return { onSend, onStop, box, type }
@@ -42,6 +42,23 @@ describe('Composer', () => {
 
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true)
     expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('limits the message to 4000 characters unless the host says otherwise', () => {
+    const { box } = setup()
+
+    expect(box.maxLength).toBe(4000)
+  })
+
+  it('counts the characters only near the limit', () => {
+    const { box, type } = setup(false, 100)
+    expect(box.maxLength).toBe(100)
+
+    type('a'.repeat(89))
+    expect(screen.queryByText(/\/ 100 characters/)).toBeNull()
+
+    type('a'.repeat(90))
+    expect(screen.getByText('90 / 100 characters')).toBeTruthy()
   })
 
   it('offers Stop instead of Send while busy, and keeps the draft', () => {

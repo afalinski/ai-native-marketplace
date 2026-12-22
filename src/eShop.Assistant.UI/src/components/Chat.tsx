@@ -150,6 +150,7 @@ export function Chat({ token, onUnauthorized, onSignOut }: Props) {
           />
           <Composer
             inputRef={composer}
+            maxLength={info?.maxMessageChars}
             busy={state.busy}
             onSend={(text) => void send(text)}
             onStop={() => {

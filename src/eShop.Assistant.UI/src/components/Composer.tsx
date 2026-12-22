@@ -7,9 +7,11 @@ interface Props {
   onStop: () => void
   /** Lets the chat put the keyboard back into the field. */
   inputRef?: RefObject<HTMLTextAreaElement | null>
+  /** The host refuses a longer message. Its value arrives with `/api/info`; until then this is its default. */
+  maxLength?: number
 }
 
-export function Composer({ busy, onSend, onStop, inputRef }: Props) {
+export function Composer({ busy, onSend, onStop, inputRef, maxLength = 4000 }: Props) {
   const [draft, setDraft] = useState('')
   const ownRef = useRef<HTMLTextAreaElement>(null)
   const box = inputRef ?? ownRef
@@ -47,6 +49,7 @@ export function Composer({ busy, onSend, onStop, inputRef }: Props) {
           aria-label="Message"
           placeholder="Ask about orders, buyers or the catalog…"
           value={draft}
+          maxLength={maxLength}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
         />
@@ -61,7 +64,14 @@ export function Composer({ busy, onSend, onStop, inputRef }: Props) {
           </button>
         )}
       </div>
-      <p className="composer-hint">Assistant can make mistakes. Changes always ask for your confirmation.</p>
+      <p className="composer-hint">
+        Assistant can make mistakes. Changes always ask for your confirmation.
+        {draft.length >= maxLength * 0.9 && (
+          <span className="composer-count">
+            {draft.length} / {maxLength} characters
+          </span>
+        )}
+      </p>
     </form>
   )
 }

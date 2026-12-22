@@ -23,6 +23,7 @@ export interface Info {
   model: string
   role: string
   tools: string[]
+  maxMessageChars?: number
 }
 
 const eventTypes: Record<ChatEvent['type'], true> = {

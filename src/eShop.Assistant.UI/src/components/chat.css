@@ -444,6 +444,11 @@
   text-align: center;
 }
 
+/* Shown only near the limit. */
+.composer-count {
+  display: block;
+}
+
 @keyframes enter {
   from {
     opacity: 0;

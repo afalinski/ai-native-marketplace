@@ -45,6 +45,14 @@ describe('Chat', () => {
     expect(document.body.textContent).not.toContain('secret-token')
   })
 
+  it('takes the message limit from the host', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...info, maxMessageChars: 120 })))
+    render(<Chat token="t" onUnauthorized={() => {}} />)
+    await screen.findByText(/Demo mode · scripted/)
+
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').maxLength).toBe(120)
+  })
+
   // Sends a message and streams one confirmation card; `approval` answers the POSTs of the answer.
   const askForConfirmation = async (approval: () => Promise<Response>) => {
     let signal: AbortSignal | undefined
