@@ -6,7 +6,10 @@ using Microsoft.Extensions.Options;
 
 namespace eShop.Assistant.UnitTests;
 
+// The startup-failure cases build hosts that throw; minimal-hosting factories share a global listener,
+// so in parallel one test can pick up another's disposed host.
 [TestClass]
+[DoNotParallelize]
 public class AssistantOptionsTests
 {
     [TestMethod]
