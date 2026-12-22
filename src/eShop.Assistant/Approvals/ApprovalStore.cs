@@ -1,0 +1,142 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+
+namespace eShop.Assistant.Approvals;
+
+/// <summary>
+/// In-memory approvals for destructive tool calls. An approval expires <c>ApprovalTimeoutSeconds</c> after its creation,
+/// for the answer and for its use alike. Thread-safe.
+/// </summary>
+public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> options)
+{
+    private enum State { Pending, Approved, Denied, Cancelled, Consumed }
+
+    private sealed class Entry(PendingApproval approval)
+    {
+        public PendingApproval Approval { get; } = approval;
+        public State State { get; set; }
+        public TaskCompletionSource<bool> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private readonly Lock _lock = new();
+    private readonly Dictionary<Guid, Entry> _entries = [];
+
+    public PendingApproval Create(string sub, string conversationId, string tool, IReadOnlyDictionary<string, object?> args)
+    {
+        lock (_lock)
+        {
+            // Sweep here so that the store does not grow without bound.
+            foreach (var (id, entry) in _entries)
+            {
+                if (IsExpired(entry) || entry.State is not (State.Pending or State.Approved))
+                {
+                    _entries.Remove(id);
+                }
+            }
+
+            if (_entries.Values.Any(e => e.State == State.Pending && e.Approval.Sub == sub && e.Approval.ConversationId == conversationId))
+            {
+                throw new InvalidOperationException("This conversation already has a pending approval.");
+            }
+
+            var approval = new PendingApproval(Guid.NewGuid(), sub, conversationId, tool, new Dictionary<string, object?>(args),
+                time.GetUtcNow() + TimeSpan.FromSeconds(options.Value.ApprovalTimeoutSeconds));
+            _entries.Add(approval.Id, new Entry(approval));
+            return approval;
+        }
+    }
+
+    public bool TryComplete(Guid id, string sub, bool approve)
+    {
+        lock (_lock)
+        {
+            if (!_entries.TryGetValue(id, out var entry) || entry.Approval.Sub != sub || entry.State != State.Pending || IsExpired(entry))
+            {
+                return false;
+            }
+
+            entry.State = approve ? State.Approved : State.Denied;
+            entry.Answer.SetResult(approve);
+            return true;
+        }
+    }
+
+    public async Task<bool> WaitAsync(Guid id, CancellationToken ct)
+    {
+        Entry? entry;
+        lock (_lock)
+        {
+            if (!_entries.TryGetValue(id, out entry))
+            {
+                return false;
+            }
+        }
+
+        var remaining = entry.Approval.ExpiresAt - time.GetUtcNow();
+        try
+        {
+            return await entry.Answer.Task.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, time, ct);
+        }
+        catch (TimeoutException)
+        {
+            // An answer that arrived together with the timeout was accepted by TryComplete, so it counts.
+            lock (_lock)
+            {
+                return entry.State == State.Approved;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Nobody will run the tool any more, so the approval must not stay usable.
+            lock (_lock)
+            {
+                entry.State = State.Cancelled;
+                entry.Answer.TrySetResult(false);
+            }
+
+            return false;
+        }
+    }
+
+    public bool TryConsumeForElicitation(string sub, string tool, int orderId, string reason)
+    {
+        lock (_lock)
+        {
+            var entry = _entries.Values.FirstOrDefault(e =>
+                e.State == State.Approved
+                && !IsExpired(e)
+                && e.Approval.Sub == sub
+                && e.Approval.Tool == tool
+                && OrderId(e.Approval.Args) == orderId
+                && string.Equals(Reason(e.Approval.Args), reason, StringComparison.Ordinal));
+            if (entry is null)
+            {
+                return false;
+            }
+
+            entry.State = State.Consumed;
+            return true;
+        }
+    }
+
+    private bool IsExpired(Entry entry) => time.GetUtcNow() >= entry.Approval.ExpiresAt;
+
+    // Tool arguments that come from the model are usually JsonElement values.
+    private static int? OrderId(IReadOnlyDictionary<string, object?> args) => args.GetValueOrDefault("order_id") switch
+    {
+        int i => i,
+        long l and >= int.MinValue and <= int.MaxValue => (int)l,
+        JsonElement { ValueKind: JsonValueKind.Number } e when e.TryGetInt32(out var i) => i,
+        JsonElement { ValueKind: JsonValueKind.String } e
+            when int.TryParse(e.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var i) => i,
+        _ => null,
+    };
+
+    private static string? Reason(IReadOnlyDictionary<string, object?> args) => args.GetValueOrDefault("reason") switch
+    {
+        string s => s,
+        JsonElement { ValueKind: JsonValueKind.String } e => e.GetString(),
+        _ => null,
+    };
+}
