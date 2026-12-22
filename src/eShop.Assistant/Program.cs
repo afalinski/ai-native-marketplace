@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using Anthropic;
 using eShop.Assistant;
 using eShop.Assistant.Api;
@@ -12,6 +13,10 @@ using eShop.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Http.Resilience;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+
+const string UiCorsPolicy = "assistant-ui";
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,6 +43,31 @@ builder.Services
         options.TokenValidationParameters.NameClaimType = "sub";
     });
 builder.Services.AddAuthorization();
+
+// A fixed window per user. It is in memory, like the conversations and the approvals.
+builder.Services.AddRateLimiter(limiter =>
+{
+    limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    limiter.AddPolicy(ChatEndpoints.ChatRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.User.FindFirst("sub")?.Value ?? string.Empty,
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = http.RequestServices.GetRequiredService<IOptions<AssistantOptions>>().Value.MessagesPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+});
+
+// Without a configured UI origin there is no CORS policy at all, so no other origin can call the API.
+var uiOrigin = builder.Configuration["AssistantUi:Origin"]?.TrimEnd('/');
+if (!string.IsNullOrWhiteSpace(uiOrigin))
+{
+    builder.Services.AddCors(cors => cors.AddPolicy(UiCorsPolicy, policy => policy
+        .WithOrigins(uiOrigin)
+        .WithMethods(HttpMethods.Get, HttpMethods.Post)
+        .WithHeaders(HeaderNames.Authorization, HeaderNames.ContentType, ChatEndpoints.ConversationIdHeader)
+        .WithExposedHeaders(ChatEndpoints.ConversationIdHeader)));
+}
 builder.Services.Configure<AssistantOptions>(builder.Configuration.GetSection(AssistantOptions.Section));
 
 var assistant = builder.Configuration.GetSection(AssistantOptions.Section).Get<AssistantOptions>() ?? new AssistantOptions();
@@ -45,8 +75,10 @@ var assistant = builder.Configuration.GetSection(AssistantOptions.Section).Get<A
 if (!string.IsNullOrWhiteSpace(assistant.AnthropicApiKey))
 {
     builder.Services.AddSingleton(new AssistantMode("anthropic"));
-    builder.Services.AddSingleton<IChatClient>(
-        new AnthropicClient { ApiKey = assistant.AnthropicApiKey }.AsIChatClient(assistant.Model));
+    var modelTimeout = TimeSpan.FromSeconds(assistant.ModelCallTimeoutSeconds);
+    var anthropic = new AnthropicClient { ApiKey = assistant.AnthropicApiKey, Timeout = modelTimeout };
+    builder.Services.AddSingleton<IChatClient>(sp => new TimeoutChatClient(
+        anthropic.AsIChatClient(assistant.Model), modelTimeout, sp.GetRequiredService<TimeProvider>()));
 }
 else if (builder.Environment.IsDevelopment())
 {
@@ -89,8 +121,16 @@ builder.Services.AddScoped<ChatService>();
 
 var app = builder.Build();
 
+// CORS goes first: a preflight carries no token.
+if (!string.IsNullOrWhiteSpace(uiOrigin))
+{
+    app.UseCors(UiCorsPolicy);
+}
+
 app.UseAuthentication();
 app.UseAuthorization();
+// After authentication, so that the limit is counted per user.
+app.UseRateLimiter();
 
 app.MapDefaultEndpoints();
 app.MapChatEndpoints();

@@ -1,3 +1,4 @@
+using eShop.Assistant.Approvals;
 using eShop.Assistant.Chat;
 using eShop.Assistant.Policy;
 using Microsoft.Extensions.Options;
@@ -6,6 +7,8 @@ namespace eShop.Assistant.Api;
 
 public sealed record ChatRequest(string? ConversationId, string? Message);
 
+public sealed record ApprovalRequest(bool? Approve);
+
 /// <summary>How the model is provided: "anthropic" (real model) or "scripted" (demo, Development only).</summary>
 public sealed record AssistantMode(string Name);
 
@@ -13,10 +16,13 @@ public static class ChatEndpoints
 {
     public const string ConversationIdHeader = "X-Conversation-Id";
 
+    public const string ChatRateLimitPolicy = "chat";
+
     public static IEndpointRouteBuilder MapChatEndpoints(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api").RequireAuthorization();
-        api.MapPost("/chat", PostChat);
+        api.MapPost("/chat", PostChat).RequireRateLimiting(ChatRateLimitPolicy);
+        api.MapPost("/approvals/{id:guid}", PostApproval);
         api.MapGet("/info", GetInfo);
         return app;
     }
@@ -58,6 +64,23 @@ public static class ChatEndpoints
         }
 
         return Results.Empty;
+    }
+
+    private static IResult PostApproval(Guid id, ApprovalRequest? request, HttpContext http, ApprovalStore approvals)
+    {
+        if (request?.Approve is not { } approve)
+        {
+            return Results.BadRequest(new { error = "The approve field is required." });
+        }
+
+        var sub = http.User.FindFirst("sub")?.Value;
+        if (string.IsNullOrEmpty(sub))
+        {
+            return Results.Unauthorized();
+        }
+
+        // One answer for unknown, expired, finished and another user's approval: do not reveal which.
+        return approvals.TryComplete(id, sub, approve) ? Results.NoContent() : Results.NotFound();
     }
 
     private static IResult GetInfo(

@@ -4,6 +4,7 @@ using eShop.Assistant.Chat;
 using eShop.Assistant.Tools;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
 
 namespace eShop.Assistant.Policy;
 
@@ -74,7 +75,17 @@ public sealed class PolicyFunction(
         catch (Exception ex)
         {
             ok = false;
-            text = Truncate($"error: {ex.Message}");
+            // Only messages written for the model pass through. Others, such as transport and token exchange
+            // failures, can carry URLs or server details, and this text also goes to the client.
+            if (ex is ArgumentException or JsonException or McpException)
+            {
+                text = Truncate($"error: {ex.Message}");
+            }
+            else
+            {
+                logger.LogError(ex, "Tool {Tool} failed for {User}", Name, context.Sub);
+                text = "error: the tool call failed";
+            }
         }
         finally
         {

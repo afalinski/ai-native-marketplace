@@ -1,3 +1,4 @@
+using System.Net.Http;
 #nullable enable
 using System.Linq;
 using eShop.Assistant;
@@ -140,6 +141,20 @@ public class PolicyFunctionTests
         Assert.StartsWith("error: bad id", result?.ToString());
         var res = sink.Events.OfType<ToolResultEvent>().Single();
         Assert.IsFalse(res.Ok);
+    }
+
+    [TestMethod]
+    public async Task InfrastructureFailure_TextIsNotExposed()
+    {
+        var sink = new ListSink();
+        var fn = Wrap(Tool("get_order", _ => throw new HttpRequestException("token abc at http://identity.internal")), Support, sink);
+
+        var result = await fn.InvokeAsync(Args(), TestContext.CancellationToken);
+
+        Assert.AreEqual("error: the tool call failed", result?.ToString());
+        var res = sink.Events.OfType<ToolResultEvent>().Single();
+        Assert.IsFalse(res.Ok);
+        Assert.AreEqual("error: the tool call failed", res.Text);
     }
 
     [TestMethod]
