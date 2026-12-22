@@ -18,7 +18,11 @@ internal static class Extensions
             options.TokenValidationParameters.ValidateAudience = true;
             options.TokenValidationParameters.ValidAudience = CancelOrderPolicy.OrdersAudience;
         });
-        services.AddAuthorization(options => options.AddPolicy(CancelOrderPolicy.Name, CancelOrderPolicy.Configure));
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(CancelOrderPolicy.Name, CancelOrderPolicy.Configure);
+            options.AddPolicy(ShipOrderPolicy.Name, ShipOrderPolicy.Configure);
+        });
 
         // Pooling is disabled because of the following error:
         // Unhandled exception. System.InvalidOperationException:

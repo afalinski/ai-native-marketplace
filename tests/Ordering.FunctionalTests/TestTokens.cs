@@ -22,17 +22,23 @@ static class TestTokens
         options.TokenValidationParameters.ValidIssuers = [Issuer];
     }
 
-    public static string Create(params string[] audiences)
+    public static string Create(string[] audiences, string sub = null, string role = null)
     {
+        var claims = new Dictionary<string, object>
+        {
+            ["sub"] = sub ?? Guid.NewGuid().ToString(),
+            ["aud"] = audiences.Length == 1 ? audiences[0] : audiences
+        };
+        if (role is not null)
+        {
+            claims["role"] = role;
+        }
+
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = Issuer,
             Expires = DateTime.UtcNow.AddMinutes(5),
-            Claims = new Dictionary<string, object>
-            {
-                ["sub"] = Guid.NewGuid().ToString(),
-                ["aud"] = audiences.Length == 1 ? audiences[0] : audiences
-            },
+            Claims = claims,
             SigningCredentials = new SigningCredentials(s_key, SecurityAlgorithms.RsaSha256)
         });
     }

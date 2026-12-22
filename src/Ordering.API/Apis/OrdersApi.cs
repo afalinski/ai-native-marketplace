@@ -11,7 +11,7 @@ public static class OrdersApi
         var api = app.MapGroup("api/orders").HasApiVersion(1.0);
 
         api.MapPut("/cancel", CancelOrderAsync).RequireAuthorization(CancelOrderPolicy.Name);
-        api.MapPut("/ship", ShipOrderAsync);
+        api.MapPut("/ship", ShipOrderAsync).RequireAuthorization(ShipOrderPolicy.Name);
         api.MapGet("{orderId:int}", GetOrderAsync);
         api.MapGet("/", GetOrdersByUserAsync);
         api.MapGet("/cardtypes", GetCardTypesAsync);

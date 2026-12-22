@@ -35,7 +35,7 @@ public sealed class OrderingAccessTests : IClassFixture<OrderingApiFixture>
 
         foreach (var request in new[] { get, ship })
         {
-            request.Headers.Authorization = new("Bearer", TestTokens.Create(audience));
+            request.Headers.Authorization = new("Bearer", TestTokens.Create([audience]));
             var response = await _httpClient.SendAsync(request, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -92,6 +92,46 @@ public sealed class OrderingAccessTests : IClassFixture<OrderingApiFixture>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Cancelled", await StatusOfAsync(orderNumber));
+    }
+
+    // Signed tokens: the "sub" and "role" claims go through the claim mapping of the real handler.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("support")]
+    public async Task Cancel_WithSignedToken_ByOwnerOrSupport_CancelsTheOrder(string role)
+    {
+        var owner = Guid.NewGuid().ToString();
+        var orderNumber = await CreateOrderForAsync(owner);
+        var caller = role is null ? owner : Guid.NewGuid().ToString();
+        var request = new HttpRequestMessage(HttpMethod.Put, "api/orders/cancel")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { OrderNumber = orderNumber }), UTF8Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("x-requestid", Guid.NewGuid().ToString());
+        request.Headers.Authorization = new("Bearer", TestTokens.Create(["orders"], caller, role));
+
+        var response = await _httpClient.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Cancelled", await StatusOfAsync(orderNumber));
+    }
+
+    // The MCP server only cancels, so its delegated token cannot ship, not even for support.
+    [Theory]
+    [InlineData("plain")]
+    [InlineData("support")]
+    public async Task DelegatedShip_403(string delegated)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, "api/orders/ship")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { OrderNumber = "-1" }), UTF8Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("x-requestid", Guid.NewGuid().ToString());
+        request.Headers.Add("x-test-delegated", delegated);
+
+        var response = await _httpClient.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     private async Task<int> CreateOrderForAsync(string userId)
