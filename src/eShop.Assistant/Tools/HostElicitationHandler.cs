@@ -1,6 +1,5 @@
-using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using System.Text.Json.Nodes;
 using eShop.Assistant.Approvals;
 using eShop.Assistant.Chat;
 using ModelContextProtocol.Protocol;
@@ -9,12 +8,14 @@ namespace eShop.Assistant.Tools;
 
 /// <summary>
 /// Answers the confirmation question of eShop.Mcp. It says yes only when the user approved exactly the running call,
-/// only when the question is to cancel the order of that call and names no other, only when it names the status that
-/// the card showed (if the card had one), and only once per approval.
+/// only when the question is about that tool and order, only when it is about the status that the card showed (if the
+/// card had one), and only once per approval. It reads these facts from the request's <c>_meta</c>, never from the
+/// message, which is text for a human.
 /// </summary>
-public sealed partial class HostElicitationHandler(ApprovalStore store)
+public sealed class HostElicitationHandler(ApprovalStore store)
 {
     private const string ConfirmKey = "confirm";
+    private const string FactsMetaKey = "eshop/cancel";
 
     public async ValueTask<ElicitResult> HandleAsync(ElicitRequestParams? request, CancellationToken ct)
     {
@@ -31,24 +32,23 @@ public sealed partial class HostElicitationHandler(ApprovalStore store)
         // Check the question before consuming: an approval is for a yes/no "confirm" and nothing else.
         if (request?.RequestedSchema?.Properties is not { Count: 1 } properties
             || !properties.TryGetValue(ConfirmKey, out var property)
-            || property is not ElicitRequestParams.BooleanSchema
-            || !AsksAbout(request.Message, call.OrderId))
+            || property is not ElicitRequestParams.BooleanSchema)
         {
             return Decline();
         }
 
-        // The user said yes to the status on the card. The server's question must name that one and no other.
-        if (store.ShownStatus(call.Sub, call.ConversationId, call.ToolCallId, call.Tool, call.OrderId, call.Reason) is { } shown)
+        if (StatusAskedAbout(request.Meta, call) is not { } status)
         {
-            var asked = Status().Matches(request.Message!).Select(m => m.Groups["status"].Value).ToList();
-            if (asked.Count == 0 || asked.Any(status => status != shown))
-            {
-                var other = asked.FirstOrDefault(status => status != shown);
-                call.Refusal = other is null
-                    ? $"Not cancelled: the server's question does not name the status {shown} that the card showed; ask the user again."
-                    : $"Not cancelled: the order status is {other}, but the card showed {shown}; ask the user again.";
-                return Decline();
-            }
+            call.Refusal = "Not cancelled: the server's question does not match the approved order; ask the user again.";
+            return Decline();
+        }
+
+        // The user said yes to the status on the card, not to any other.
+        if (store.ShownStatus(call.Sub, call.ConversationId, call.ToolCallId, call.Tool, call.OrderId, call.Reason) is { } shown
+            && status != shown)
+        {
+            call.Refusal = $"Not cancelled: the order status is {status}, but the card showed {shown}; ask the user again.";
+            return Decline();
         }
 
         if (!store.TryConsumeForElicitation(
@@ -64,36 +64,14 @@ public sealed partial class HostElicitationHandler(ApprovalStore store)
         };
     }
 
-    // The question must be "cancel order #N" for the approved N, and must not mention another order anywhere:
-    // not "and #8", not in the reason. Words may come before it, such as a note that the status changed.
-    private static bool AsksAbout(string? message, int orderId)
-    {
-        if (message is null)
-        {
-            return false;
-        }
-
-        var references = OrderReference().Matches(message);
-        var question = CancelQuestion().Match(message);
-        return question.Success
-            && references.Count > 0
-            && references[0].Index == question.Groups["order"].Index
-            && references.All(r =>
-                int.TryParse(r.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var asked)
-                && asked == orderId);
-    }
-
-    // "#8", "order #8" and "order 8".
-    [GeneratedRegex(@"(?:\border\s*#?|#)\s*([0-9]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex OrderReference();
-
-    [GeneratedRegex(@"\bcancel\s+(?<order>order)\s*#\s*[0-9]+\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex CancelQuestion();
-
-    // "status Submitted?" as CancelOrderTool.BuildMessage writes it. A buyer name or a reason that imitates it with
-    // another status makes the host decline, which is the safe side.
-    [GeneratedRegex(@"\bstatus\s+(?<status>[A-Za-z]+)\s*\?", RegexOptions.CultureInvariant)]
-    private static partial Regex Status();
+    // The status in the facts, or null unless they are complete and name the tool and the order of the running call.
+    private static string? StatusAskedAbout(JsonObject? meta, ToolCallInfo call) =>
+        meta?[FactsMetaKey] is JsonObject facts
+        && facts["tool"] is JsonValue tool && tool.TryGetValue<string>(out var name) && name == call.Tool
+        && facts["orderId"] is JsonValue order && order.TryGetValue<int>(out var orderId) && orderId == call.OrderId
+        && facts["status"] is JsonValue value && value.TryGetValue<string>(out var status) && status.Length > 0
+            ? status
+            : null;
 
     private static ElicitResult Decline() => new() { Action = "decline" };
 }

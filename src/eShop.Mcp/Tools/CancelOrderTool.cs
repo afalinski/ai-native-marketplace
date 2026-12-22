@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using eShop.Mcp.Data;
 using eShop.Mcp.Ordering;
@@ -19,7 +20,11 @@ namespace eShop.Mcp.Tools;
 [McpServerToolType]
 public sealed class CancelOrderTool
 {
+    private const string ToolName = "cancel_order";
     private const string ConfirmKey = "confirm";
+
+    // The facts of the question, for a host that answers by itself. The message is for a human and may be reworded.
+    private const string FactsMetaKey = "eshop/cancel";
     private const int MaxReasonLength = 200;
 
     private readonly OrderTools _orders;
@@ -38,7 +43,7 @@ public sealed class CancelOrderTool
     // Outcomes: success and "the user said no" are normal text; every case where the order is still not cancelled
     // because something is wrong or missing (not cancellable, no way to ask, Ordering failure) is isError=true.
     [Authorize(Roles = McpRoles.Support)]
-    [McpServerTool(Name = "cancel_order", Title = "Cancel order", Destructive = true, ReadOnly = false, Idempotent = false, OpenWorld = false)]
+    [McpServerTool(Name = ToolName, Title = "Cancel order", Destructive = true, ReadOnly = false, Idempotent = false, OpenWorld = false)]
     [Description("Cancel an order. Always asks the human to confirm first. Orders that are Paid, Shipped or already Cancelled cannot be cancelled.")]
     public async Task<CallToolResult> CancelOrderAsync(
         McpServer server,
@@ -83,7 +88,8 @@ public sealed class CancelOrderTool
         if (answer is null || statusChanged)
         {
             // IsMrtrSupported only reflects the protocol version; a client without an elicitation handler still negotiates it.
-            if (!server.IsMrtrSupported || server.ClientCapabilities?.Elicitation is null)
+            // A server must not send a mode that the client did not declare. The SDK reads an empty capability as form.
+            if (!server.IsMrtrSupported || server.ClientCapabilities?.Elicitation?.Form is null)
             {
                 return Error("Not cancelled: this client cannot ask the user for confirmation.");
             }
@@ -96,6 +102,10 @@ public sealed class CancelOrderTool
                         Message = statusChanged
                             ? $"The order status changed from {asked.Status} to {order.Status}, so your answer was not applied. {BuildMessage(order, reason)}"
                             : BuildMessage(order, reason),
+                        Meta = new JsonObject
+                        {
+                            [FactsMetaKey] = new JsonObject { ["tool"] = ToolName, ["orderId"] = order.Id, ["status"] = order.Status }
+                        },
                         RequestedSchema = new ElicitRequestParams.RequestSchema
                         {
                             Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>

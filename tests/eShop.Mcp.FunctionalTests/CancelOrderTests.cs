@@ -62,6 +62,7 @@ public sealed class CancelOrderTests : IAsyncLifetime
         Assert.Equal(AwaitingValidationOrder, call.OrderId);
         Assert.NotEqual(Guid.Empty, call.RequestId);
         Assert.Equal(CancelQuestions.First, asked!.Message);
+        AssertFacts("AwaitingValidation", asked);
         Assert.Contains("confirm", asked.RequestedSchema!.Properties.Keys);
     }
 
@@ -158,6 +159,39 @@ public sealed class CancelOrderTests : IAsyncLifetime
         Assert.True(isError);
         Assert.Equal("Not cancelled: this client cannot ask the user for confirmation.", text);
         Assert.Empty(_ordering.Calls);
+    }
+
+    // A server must not send an elicitation mode that the client did not declare.
+    [Fact]
+    public async Task Url_only_elicitation_refuses()
+    {
+        var asked = false;
+        var client = await CreateClientAsync(
+            _ =>
+            {
+                asked = true;
+                return Answer("accept", true);
+            },
+            new ElicitationCapability { Url = new UrlElicitationCapability() });
+
+        var (text, isError) = await CancelAsync(client, AwaitingValidationOrder);
+
+        Assert.True(isError);
+        Assert.Equal("Not cancelled: this client cannot ask the user for confirmation.", text);
+        Assert.False(asked);
+        Assert.Empty(_ordering.Calls);
+    }
+
+    // An empty elicitation capability means form mode (spec, backwards compatibility).
+    [Fact]
+    public async Task Empty_elicitation_capability_is_asked()
+    {
+        var client = await CreateClientAsync(_ => Answer("accept", true), new ElicitationCapability());
+
+        var (text, isError) = await CancelAsync(client, AwaitingValidationOrder);
+
+        Assert.False(isError, text);
+        Assert.Single(_ordering.Calls);
     }
 
     [Fact]
@@ -290,10 +324,10 @@ public sealed class CancelOrderTests : IAsyncLifetime
     [Fact]
     public async Task Status_changed_before_yes_asks_again_and_does_not_apply_the_old_yes()
     {
-        var questions = new List<string>();
+        var questions = new List<ElicitRequestParams>();
         var client = await CreateClientAsync(request =>
         {
-            questions.Add(request.Message);
+            questions.Add(request);
             if (questions.Count > 1)
             {
                 return Answer("decline");
@@ -307,7 +341,9 @@ public sealed class CancelOrderTests : IAsyncLifetime
         var (text, isError) = await CancelAsync(client, AwaitingValidationOrder);
 
         Assert.Equal(2, questions.Count);
-        Assert.Equal(CancelQuestions.AfterStatusChange, questions[1]);
+        Assert.Equal(CancelQuestions.AfterStatusChange, questions[1].Message);
+        AssertFacts("AwaitingValidation", questions[0]);
+        AssertFacts("StockConfirmed", questions[1]);
         // The first answer was yes, so "did not confirm" would be false.
         Assert.True(isError);
         Assert.Equal("Not cancelled: the order status changed from AwaitingValidation to StockConfirmed and the new question was not confirmed.", text);
@@ -406,9 +442,18 @@ public sealed class CancelOrderTests : IAsyncLifetime
         return ValueTask.FromResult(result);
     }
 
-    private async Task<McpClient> CreateClientAsync(Func<ElicitRequestParams, ValueTask<ElicitResult>>? handler)
+    private static void AssertFacts(string status, ElicitRequestParams request) =>
+        Assert.Equal(CancelQuestions.Facts(status), request.Meta?[CancelQuestions.MetaKey]?.ToJsonString());
+
+    private async Task<McpClient> CreateClientAsync(
+        Func<ElicitRequestParams, ValueTask<ElicitResult>>? handler, ElicitationCapability elicitation = null)
     {
         var options = new McpClientOptions();
+        if (elicitation is not null)
+        {
+            options.Capabilities = new ClientCapabilities { Elicitation = elicitation };
+        }
+
         if (handler is not null)
         {
             options.Handlers = new McpClientHandlers { ElicitationHandler = (request, _) => handler(request!) };
