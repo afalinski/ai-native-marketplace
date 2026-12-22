@@ -128,12 +128,12 @@ Reads:
 
 - **1. Read-only database role.** The server connects as `mcp_readonly`. At startup a guard checks the role: it is not a superuser, it has no INSERT, UPDATE, DELETE or TRUNCATE on any table, and it is not a member of `pg_write_all_data`. If a check fails, the server does not start.
 - **2. Safe queries.** Each query runs in a read-only transaction with a 5 second statement timeout and a row limit. The result says when it was cut. All values are SQL parameters.
-- **3. Untrusted text.** Free text from the database (product descriptions) is returned in a field named `untrusted_text`. The tool description tells the model not to follow instructions inside it.
+- **3. Untrusted text.** Free text from the database (product descriptions) is returned in a field named `untrusted_text`. The tool description tells the model not to follow instructions inside it. Buyer names and order line product names keep their field names (`buyerName`, `lines[].productName`); the descriptions of the order tools mark them as untrusted text. This labels the data; it is not a control.
 
 Action:
 
 - **4. Cancel only through the API.** `cancel_order` never touches the database. It exchanges the caller's token for an Ordering.API token (RFC 8693 token exchange, client `eshop-mcp`, scope `orders`) and calls Ordering.API with it. The domain rules run as normal.
-- **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason.
+- **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason. The same request carries the facts for a host that answers on behalf of the user, in `_meta`: `"io.github.afalinski.eshop/cancel": { "tool": "cancel_order", "orderId": 9002, "status": "AwaitingValidation" }`. Such a host reads these fields, never the text of the message. The server asks only a client that declares form elicitation; otherwise nothing is cancelled.
 - **6. Signed state.** The question carries a `requestState`. It is encrypted and signed, valid for 5 minutes, usable once, and bound to the order id, the reason and the caller who was asked (`sub` and `client_id`). An answer without a matching state is refused, with no database read and no API call.
 - **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent. If it can, but its status differs from the one in the question, the yes is not applied and the server asks again with the new status. A client that declines this second question gets "Not cancelled: the order status changed from X to Y and the new question was not confirmed."
 - **8. Client permission prompt.** `cancel_order` is not in the allow list of `.claude/settings.json`, so the client asks first.
@@ -144,7 +144,7 @@ The model cannot set `inputResponses`. The MCP client sets them, after it has sh
 
 Prompt injection is handled by the human. The confirmation dialog shows the exact order and the reason, so the human can see what will happen. The model cannot skip the dialog.
 
-The `orders` scope of the `eshop-mcp` client covers all Ordering.API endpoints (for example, it can also ship an order). The server exposes only cancel, but the token itself is not limited to it. Ordering.API accepts a cancel only with a token issued for it (audience `orders`), and an exchanged token only from a `support` user. It does not check who owns the order.
+The `orders` scope of the `eshop-mcp` client is not limited to cancel: the exchanged token can also read and create orders. It cannot ship, because Ordering.API refuses a delegated token there, and it can cancel only for a `support` user. The server exposes only cancel.
 
 Not covered: a human who confirms without reading, and an attacker who controls the MCP client on the developer machine.
 
@@ -155,4 +155,6 @@ Not covered: a human who confirms without reading, and an attacker who controls 
 - **Totals differ from the eShop code.** eShop `Order.GetTotal()` ignores the item discount. `get_order` subtracts it. Only one seeded order (9015) has a discount.
 - **Used confirmations are remembered in memory.** A restart or a second replica does not know which states were already used. The order is re-checked, so a second cancel of a cancelled order is blocked by its status.
 - **No retry for cancel.** `AddServiceDefaults` gives every HttpClient a retry policy. The Ordering client keeps the timeout and the circuit breaker but has retries switched off for PUT, so one cancel sends one request. A failed call is reported, not retried. Ordering can hide a failed command behind a 500, so the message may only say "Ordering service error". After a timeout the state is unknown: the message says so and tells the user to check with `get_order`.
+- **Roles, not scopes.** There is one scope, `eshop-mcp`, and the server checks the audience and the role, not the scope. A call that the role does not allow gets an MCP error, not `403 insufficient_scope` with the scope to ask for (the MCP specification says a server SHOULD send that). This is a deliberate choice for two users and one role. With scopes it could be `catalog.read` for `search_catalog`, `orders.read` for the other read tools and `orders.cancel` for `cancel_order`, and the client would ask for `orders.cancel` only when it needs it.
+- **Pre-registered clients only.** There is no Dynamic Client Registration and no Client ID Metadata Documents.
 - **Local use only.** No TLS on the MCP port, so the token travels over plain HTTP on localhost. The `claude-code` client and its fixed callback port are for development.

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Net.Http;
 using eShop.Mcp.Ordering;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -61,7 +62,8 @@ public sealed class McpServerFactory : WebApplicationFactory<Program>
         }
     }
 
-    public async Task<McpClient> CreateClientAsync(McpClientOptions? options = null, string? role = "support", string audience = TestTokens.ResourceUrl)
+    public async Task<McpClient> CreateClientAsync(McpClientOptions? options = null, string? role = "support", string audience = TestTokens.ResourceUrl,
+        DelegatingHandler handler = null)
     {
         var transportOptions = new HttpClientTransportOptions
         {
@@ -74,7 +76,7 @@ public sealed class McpServerFactory : WebApplicationFactory<Program>
 
         var transport = new HttpClientTransport(
             transportOptions,
-            CreateClient(),
+            handler is null ? CreateClient() : CreateDefaultClient(handler),
             ownsHttpClient: true);
 
         return await McpClient.CreateAsync(transport, options);

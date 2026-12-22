@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace eShop.Ordering.FunctionalTests;
 
+// One collection: each fixture starts its own Identity.API, and two of them cannot run at the same time.
+[Collection("Ordering")]
 public sealed class OrderingApiTests : IClassFixture<OrderingApiFixture>
 {
     private readonly WebApplicationFactory<Program> _webApplicationFactory;
