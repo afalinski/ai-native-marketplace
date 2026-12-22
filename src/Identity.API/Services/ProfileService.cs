@@ -2,8 +2,6 @@
 {
     public class ProfileService : IProfileService
     {
-        private const string TokenExchangeGrantType = "urn:ietf:params:oauth:grant-type:token-exchange";
-
         private readonly UserManager<ApplicationUser> _userManager;
 
         public ProfileService(UserManager<ApplicationUser> userManager)
@@ -28,10 +26,10 @@
 
             // The token exchange grant validator puts the act claim on the subject.
             // Copy it only for exchanged tokens, never for a normal login.
-            var isExchange = subject.Claims.Any(c => c.Type == JwtClaimTypes.AuthenticationMethod && c.Value == TokenExchangeGrantType);
-            var act = subject.Claims.FirstOrDefault(c => c.Type == "act");
+            var isExchange = subject.Claims.Any(c => c.Type == JwtClaimTypes.AuthenticationMethod && c.Value == Config.TokenExchangeGrantType);
+            var act = subject.Claims.FirstOrDefault(c => c.Type == JwtClaimTypes.Actor);
             if (isExchange && act != null)
-                claims.Add(new Claim("act", act.Value, IdentityServerConstants.ClaimValueTypes.Json));
+                claims.Add(new Claim(JwtClaimTypes.Actor, act.Value, IdentityServerConstants.ClaimValueTypes.Json));
 
             context.IssuedClaims = claims;
         }

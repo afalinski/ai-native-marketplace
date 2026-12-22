@@ -95,9 +95,9 @@ public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> u
             }
         }
 
-        if (!await roleManager.RoleExistsAsync("support"))
+        if (!await roleManager.RoleExistsAsync(Config.SupportRole))
         {
-            var roleResult = await roleManager.CreateAsync(new IdentityRole("support"));
+            var roleResult = await roleManager.CreateAsync(new IdentityRole(Config.SupportRole));
 
             if (!roleResult.Succeeded)
             {
@@ -155,9 +155,9 @@ public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> u
             }
         }
 
-        if (!await userManager.IsInRoleAsync(support, "support"))
+        if (!await userManager.IsInRoleAsync(support, Config.SupportRole))
         {
-            var roleAdd = await userManager.AddToRoleAsync(support, "support");
+            var roleAdd = await userManager.AddToRoleAsync(support, Config.SupportRole);
 
             if (!roleAdd.Succeeded)
             {

@@ -98,7 +98,7 @@ public class TokenExchangeGrantValidator : IExtensionGrantValidator
                 return;
             }
 
-            act["act"] = previous;
+            act[JwtClaimTypes.Actor] = previous;
         }
 
         _logger.LogInformation("Token exchange granted to client {ClientId}", callerId);

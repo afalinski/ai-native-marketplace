@@ -1,4 +1,4 @@
-﻿using eShop.Identity.API.Services;
+using eShop.Identity.API.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
 
@@ -54,6 +54,43 @@ public class McpResourceIndicatorMiddlewareTests
         var form = await context.Request.ReadFormAsync(TestContext.CancellationToken);
         Assert.AreEqual(kept, form.ContainsKey("resource"));
         Assert.AreEqual("refresh_token", form["grant_type"].ToString());
+    }
+
+    [TestMethod]
+    public async Task Authorize_ResourceKeyInOtherCase_IsDropped()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/connect/authorize";
+        context.Request.QueryString = QueryString.Create(new Dictionary<string, string>
+        {
+            ["client_id"] = "claude-code",
+            ["Resource"] = McpUrl
+        });
+
+        await Invoke(context);
+
+        Assert.IsFalse(context.Request.Query.ContainsKey("resource"));
+        Assert.AreEqual("claude-code", context.Request.Query["client_id"].ToString());
+    }
+
+    [TestMethod]
+    public async Task Token_ResourceKeyInOtherCase_IsDropped()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/connect/token";
+        context.Request.ContentType = "application/x-www-form-urlencoded";
+        context.Request.Form = new FormCollection(new Dictionary<string, StringValues>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["client_id"] = "claude-code",
+            ["Resource"] = McpUrl
+        });
+
+        await Invoke(context);
+
+        var form = await context.Request.ReadFormAsync(TestContext.CancellationToken);
+        Assert.IsFalse(form.ContainsKey("resource"));
+        // The rebuilt form still finds its keys in any case, as a parsed form does.
+        Assert.AreEqual("claude-code", form["Client_Id"].ToString());
     }
 
     private static async Task Invoke(HttpContext context)

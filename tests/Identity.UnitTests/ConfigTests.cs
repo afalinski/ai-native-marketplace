@@ -46,7 +46,10 @@ public class ConfigTests
         CollectionAssert.AreEquivalent(new[] { "https://ui.example/" }, client.PostLogoutRedirectUris.ToList());
         CollectionAssert.AreEquivalent(new[] { "https://ui.example" }, client.AllowedCorsOrigins.ToList());
         CollectionAssert.AreEquivalent(new[] { "openid", "profile", "assistant" }, client.AllowedScopes.ToList());
-        Assert.IsTrue(client.AllowAccessTokensViaBrowser);
+        // Only implicit and hybrid flows use it.
+        Assert.IsFalse(client.AllowAccessTokensViaBrowser);
+        // The SPA has no silent renew.
+        Assert.AreEqual(7200, client.AccessTokenLifetime);
     }
 
     [TestMethod]
@@ -80,7 +83,11 @@ public class ConfigTests
         Assert.IsEmpty(client.ClientSecrets);
         Assert.IsTrue(client.RequirePkce);
         Assert.IsFalse(client.AllowPlainTextPkce);
-        Assert.IsFalse(client.RequireConsent);
+        // A local page could start a flow, so the user has to see it every time.
+        Assert.IsTrue(client.RequireConsent);
+        Assert.IsFalse(client.AllowRememberConsent);
+        Assert.IsFalse(client.AllowAccessTokensViaBrowser);
+        Assert.AreEqual(28800, client.AbsoluteRefreshTokenLifetime);
         CollectionAssert.AreEquivalent(new[] { "authorization_code" }, client.AllowedGrantTypes.ToList());
         CollectionAssert.AreEquivalent(new[] { "http://localhost:8765/callback" }, client.RedirectUris.ToList());
         CollectionAssert.AreEquivalent(new[] { "openid", "profile", "eshop-mcp" }, client.AllowedScopes.ToList());

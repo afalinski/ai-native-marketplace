@@ -7,16 +7,19 @@
 
         public const string ClaudeCodeClientId = "claude-code";
 
+        // The role that may act on orders. eShop.Mcp, Ordering.API and the assistant host check the same value.
+        public const string SupportRole = "support";
+
         // ApiResources define the apis in your system
         public static IEnumerable<ApiResource> GetApis()
         {
             return new List<ApiResource>
             {
-                new ApiResource("orders", "Orders Service") { Scopes = { "orders" }, UserClaims = { "role" } },
+                new ApiResource("orders", "Orders Service") { Scopes = { "orders" }, UserClaims = { JwtClaimTypes.Role } },
                 new ApiResource("basket", "Basket Service"),
                 new ApiResource("webhooks", "Webhooks registration Service"),
-                new ApiResource("assistant", "eShop Assistant") { Scopes = { "assistant" }, UserClaims = { "role" } },
-                new ApiResource("eshop-mcp", "eShop MCP Server") { Scopes = { "eshop-mcp" }, UserClaims = { "role" } },
+                new ApiResource("assistant", "eShop Assistant") { Scopes = { "assistant" }, UserClaims = { JwtClaimTypes.Role } },
+                new ApiResource("eshop-mcp", "eShop MCP Server") { Scopes = { "eshop-mcp" }, UserClaims = { JwtClaimTypes.Role } },
             };
         }
 
@@ -251,7 +254,7 @@
                     RequireClientSecret = false,
                     RequirePkce = true,
                     RequireConsent = false,
-                    AllowAccessTokensViaBrowser = true,
+                    AccessTokenLifetime = 60*60*2, // 2 hours, because the SPA has no silent renew
                     RedirectUris = { $"{assistantUiClient}/auth/callback" },
                     PostLogoutRedirectUris = { $"{assistantUiClient}/" },
                     AllowedCorsOrigins = { assistantUiClient },
@@ -275,7 +278,9 @@
                     AllowedGrantTypes = GrantTypes.Code,
                     RequireClientSecret = false,
                     RequirePkce = true,
-                    RequireConsent = false,
+                    // Any local page can start a flow for this public client, so the user confirms every time.
+                    RequireConsent = true,
+                    AllowRememberConsent = false,
                     // Must match "callbackPort" in .mcp.json.
                     RedirectUris = { "http://localhost:8765/callback" },
                     AllowedScopes =
@@ -287,6 +292,7 @@
                     // Claude Code adds offline_access to its scopes. A public client gets a new refresh token on each use.
                     AllowOfflineAccess = true,
                     RefreshTokenUsage = TokenUsage.OneTimeOnly,
+                    AbsoluteRefreshTokenLifetime = 60*60*8, // 8 hours, not the default 30 days
                     AccessTokenLifetime = 600
                 });
             }

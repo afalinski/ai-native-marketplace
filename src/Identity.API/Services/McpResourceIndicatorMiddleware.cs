@@ -19,19 +19,24 @@ public class McpResourceIndicatorMiddleware(RequestDelegate next, string mcpReso
         if (request.Path.Equals("/connect/authorize", StringComparison.OrdinalIgnoreCase)
             && IsOurs(request.Query[ClientId], request.Query[Resource]))
         {
-            request.QueryString = QueryString.Create(request.Query.Where(p => p.Key != Resource));
+            request.QueryString = QueryString.Create(request.Query.Where(p => !IsResource(p.Key)));
         }
         else if (request.Path.Equals("/connect/token", StringComparison.OrdinalIgnoreCase) && request.HasFormContentType)
         {
             var form = await request.ReadFormAsync(context.RequestAborted);
             if (IsOurs(form[ClientId], form[Resource]))
             {
-                request.Form = new FormCollection(form.Where(p => p.Key != Resource).ToDictionary(p => p.Key, p => p.Value));
+                request.Form = new FormCollection(form
+                    .Where(p => !IsResource(p.Key))
+                    .ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase));
             }
         }
 
         await next(context);
     }
+
+    // Parameter names are looked up without case, so they are removed without case too.
+    private static bool IsResource(string key) => string.Equals(key, Resource, StringComparison.OrdinalIgnoreCase);
 
     private bool IsOurs(StringValues clientId, StringValues resource) =>
         clientId == Config.ClaudeCodeClientId && resource == mcpResourceUrl;
