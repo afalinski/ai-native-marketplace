@@ -5,6 +5,7 @@ public sealed record PendingApproval(
     Guid Id,
     string Sub,
     string ConversationId,
+    string ToolCallId,
     string Tool,
     IReadOnlyDictionary<string, object?> Args,
     DateTimeOffset ExpiresAt);

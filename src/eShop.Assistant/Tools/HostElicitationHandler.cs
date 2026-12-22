@@ -29,7 +29,8 @@ public sealed class HostElicitationHandler(ApprovalStore store)
         if (request?.RequestedSchema?.Properties is not { Count: 1 } properties
             || !properties.TryGetValue(ConfirmKey, out var property)
             || property is not ElicitRequestParams.BooleanSchema
-            || !store.TryConsumeForElicitation(call.Sub, call.Tool, call.OrderId, call.Reason))
+            || !store.TryConsumeForElicitation(
+                call.Sub, call.ConversationId, call.ToolCallId, call.Tool, call.OrderId, call.Reason))
         {
             return Decline();
         }

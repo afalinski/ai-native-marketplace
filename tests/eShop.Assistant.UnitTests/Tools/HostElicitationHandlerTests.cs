@@ -52,14 +52,14 @@ public class HostElicitationHandlerTests
         public Task<bool> RequestAsync(PolicyCallContext context, string toolCallId, string tool,
             IReadOnlyDictionary<string, object?> args, IChatEventSink sink, CancellationToken ct)
         {
-            var approval = store.Create(context.Sub, context.ConversationId, tool, args);
+            var approval = store.Create(context.Sub, context.ConversationId, toolCallId, tool, args);
             return Task.FromResult(store.TryComplete(approval.Id, context.Sub, approve: true));
         }
     }
 
     private void Approve(int orderId = 7, string reason = "late")
     {
-        var approval = _store.Create("sub-1", "conv-1", "cancel_order",
+        var approval = _store.Create("sub-1", "conv-1", "call-1", "cancel_order",
             new Dictionary<string, object?> { ["order_id"] = orderId, ["reason"] = reason });
         Assert.IsTrue(_store.TryComplete(approval.Id, "sub-1", approve: true));
     }
@@ -77,9 +77,9 @@ public class HostElicitationHandlerTests
     };
 
     // CurrentToolCall is an AsyncLocal: what is set here does not leak out of this async method.
-    private async Task<ElicitResult> HandleDuringCallAsync(ElicitRequestParams? request = null)
+    private async Task<ElicitResult> HandleDuringCallAsync(ElicitRequestParams? request = null, string toolCallId = "call-1")
     {
-        CurrentToolCall.Value = new("sub-1", "cancel_order", 7, "late", "call-1", _sink);
+        CurrentToolCall.Value = new("sub-1", "conv-1", "cancel_order", 7, "late", toolCallId, _sink);
         return await _handler.HandleAsync(request ?? Request(), TestContext.CancellationToken);
     }
 
@@ -126,6 +126,16 @@ public class HostElicitationHandlerTests
     }
 
     [TestMethod]
+    public async Task ApprovalOfAnotherCall_DeclinesAndKeepsTheApproval()
+    {
+        Approve();
+
+        AssertDeclined(await HandleDuringCallAsync(toolCallId: "call-2"));
+
+        Assert.AreEqual("accept", (await HandleDuringCallAsync()).Action);
+    }
+
+    [TestMethod]
     public async Task UsedApproval_Declines()
     {
         Approve();
@@ -140,7 +150,7 @@ public class HostElicitationHandlerTests
         Approve(orderId: 8);
         AssertDeclined(await HandleDuringCallAsync());
 
-        _store.TryConsumeForElicitation("sub-1", "cancel_order", 8, "late");
+        _store.TryConsumeForElicitation("sub-1", "conv-1", "call-1", "cancel_order", 8, "late");
         Approve(reason: "other");
         AssertDeclined(await HandleDuringCallAsync());
     }

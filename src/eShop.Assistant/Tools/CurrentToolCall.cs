@@ -3,7 +3,7 @@ using eShop.Assistant.Chat;
 namespace eShop.Assistant.Tools;
 
 public sealed record ToolCallInfo(
-    string Sub, string Tool, int OrderId, string Reason, string ToolCallId, IChatEventSink Sink);
+    string Sub, string ConversationId, string Tool, int OrderId, string Reason, string ToolCallId, IChatEventSink Sink);
 
 /// <summary>
 /// The approved destructive call that is running on the current async flow, or null.

@@ -163,7 +163,7 @@ public class ApprovalFlowTests
     [TestMethod]
     public async Task SecondPendingInConversation_ToolNotInvoked()
     {
-        var first = _approvals.Create("bob", Conversation, "cancel_order", new Dictionary<string, object?>());
+        var first = _approvals.Create("bob", Conversation, "call-0", "cancel_order", new Dictionary<string, object?>());
 
         await Run(_sink, TestContext.CancellationToken);
 
@@ -181,7 +181,7 @@ public class ApprovalFlowTests
 
         AssertNotApproved();
         Assert.IsFalse(_approvals.TryComplete(sink.ApprovalId, "bob", approve: true));
-        _approvals.Create("bob", Conversation, "cancel_order", new Dictionary<string, object?>());
+        _approvals.Create("bob", Conversation, "call-0", "cancel_order", new Dictionary<string, object?>());
     }
 
     private sealed class ListLogger : ILogger<StoreApprovalGate>

@@ -23,7 +23,8 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, Entry> _entries = [];
 
-    public PendingApproval Create(string sub, string conversationId, string tool, IReadOnlyDictionary<string, object?> args)
+    public PendingApproval Create(
+        string sub, string conversationId, string toolCallId, string tool, IReadOnlyDictionary<string, object?> args)
     {
         lock (_lock)
         {
@@ -41,7 +42,7 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
                 throw new InvalidOperationException("This conversation already has a pending approval.");
             }
 
-            var approval = new PendingApproval(Guid.NewGuid(), sub, conversationId, tool, Snapshot(args),
+            var approval = new PendingApproval(Guid.NewGuid(), sub, conversationId, toolCallId, tool, Snapshot(args),
                 time.GetUtcNow() + TimeSpan.FromSeconds(options.Value.ApprovalTimeoutSeconds));
             _entries.Add(approval.Id, new Entry(approval));
             return approval;
@@ -101,7 +102,8 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
         }
     }
 
-    public bool TryConsumeForElicitation(string sub, string tool, int orderId, string reason)
+    /// <summary>Uses up the approval of exactly this call: same user, conversation, tool call, tool, order and reason.</summary>
+    public bool TryConsumeForElicitation(string sub, string conversationId, string toolCallId, string tool, int orderId, string reason)
     {
         lock (_lock)
         {
@@ -109,6 +111,8 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
                 e.State == State.Approved
                 && !IsExpired(e)
                 && e.Approval.Sub == sub
+                && e.Approval.ConversationId == conversationId
+                && e.Approval.ToolCallId == toolCallId
                 && e.Approval.Tool == tool
                 && OrderId(e.Approval.Args) == orderId
                 && string.Equals(Reason(e.Approval.Args), reason, StringComparison.Ordinal));

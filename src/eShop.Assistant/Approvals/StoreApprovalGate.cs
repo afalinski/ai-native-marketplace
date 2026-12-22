@@ -19,7 +19,7 @@ public sealed class StoreApprovalGate(ApprovalStore store, ILogger<StoreApproval
     {
         try
         {
-            var approval = store.Create(context.Sub, context.ConversationId, tool, args);
+            var approval = store.Create(context.Sub, context.ConversationId, toolCallId, tool, args);
             try
             {
                 await sink.WriteAsync(new ConfirmRequiredEvent(approval.Id, approval.Tool, approval.Args, approval.ExpiresAt), ct);

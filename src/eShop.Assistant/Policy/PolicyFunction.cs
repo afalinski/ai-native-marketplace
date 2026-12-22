@@ -32,13 +32,13 @@ public sealed class PolicyFunction(
 
         if (decision == PolicyDecision.Denied)
         {
-            return await DenyAsync(id, args, "host", $"denied: {Name} is not allowed for role {context.Role}", cancellationToken);
+            return await DenyAsync(id, args, DenialLayers.Host, $"denied: {Name} is not allowed for role {context.Role}", cancellationToken);
         }
 
         // Nothing can run, so there is nothing to ask the user to approve.
         if (decision == PolicyDecision.NeedsApproval && InnerFunction is UnavailableFunction)
         {
-            return await DenyAsync(id, args, "host", $"error: {Name} is not available", cancellationToken);
+            return await DenyAsync(id, args, DenialLayers.Host, $"error: {Name} is not available", cancellationToken);
         }
 
         if (decision == PolicyDecision.NeedsApproval)
@@ -46,11 +46,11 @@ public sealed class PolicyFunction(
             var approved = await gate.RequestAsync(context, id, Name, args, sink, cancellationToken);
             if (!approved)
             {
-                return await DenyAsync(id, args, "approval", $"denied: {Name} was not approved", cancellationToken);
+                return await DenyAsync(id, args, DenialLayers.Approval, $"denied: {Name} was not approved", cancellationToken);
             }
         }
 
-        var decisionText = decision == PolicyDecision.NeedsApproval ? "approved" : "allowed";
+        var decisionText = decision == PolicyDecision.NeedsApproval ? ToolDecisions.Approved : ToolDecisions.Allowed;
         logger.LogInformation("ToolCall {User} {Role} {Tool} {Decision}", context.Sub, context.Role, Name, decision == PolicyDecision.NeedsApproval ? "Approved" : "Allowed");
         await sink.WriteAsync(new ToolCallEvent(id, Name, args, decisionText, null), cancellationToken);
 
@@ -63,7 +63,7 @@ public sealed class PolicyFunction(
                 && ApprovalStore.OrderId(args) is { } orderId
                 && ApprovalStore.Reason(args) is { } reason)
             {
-                CurrentToolCall.Value = new(context.Sub, Name, orderId, reason, id, sink);
+                CurrentToolCall.Value = new(context.Sub, context.ConversationId, Name, orderId, reason, id, sink);
             }
 
             var result = await base.InvokeCoreAsync(arguments, cancellationToken);
@@ -111,7 +111,7 @@ public sealed class PolicyFunction(
     private async ValueTask<object?> DenyAsync(string id, Dictionary<string, object?> args, string layer, string text, CancellationToken ct)
     {
         logger.LogInformation("ToolCall {User} {Role} {Tool} {Decision}", context.Sub, context.Role, Name, "Denied");
-        await sink.WriteAsync(new ToolCallEvent(id, Name, args, "denied", layer), ct);
+        await sink.WriteAsync(new ToolCallEvent(id, Name, args, ToolDecisions.Denied, layer), ct);
         return text;
     }
 

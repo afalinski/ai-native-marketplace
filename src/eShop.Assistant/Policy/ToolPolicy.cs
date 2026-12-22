@@ -5,15 +5,12 @@ namespace eShop.Assistant.Policy;
 
 public sealed class ToolPolicy(IOptions<AssistantOptions> options)
 {
-    private const string SupportRole = "support";
-    private const string CustomerRole = "customer";
-
     private readonly AssistantOptions _options = options.Value;
 
     public string RoleOf(ClaimsPrincipal user) =>
-        user.Claims.Any(c => (c.Type == "role" || c.Type == ClaimTypes.Role) && c.Value == SupportRole)
-            ? SupportRole
-            : CustomerRole;
+        user.Claims.Any(c => (c.Type == RoleNames.ClaimType || c.Type == ClaimTypes.Role) && c.Value == RoleNames.Support)
+            ? RoleNames.Support
+            : RoleNames.Customer;
 
     public IReadOnlyList<string> AllowedTools(string role) =>
         _options.Roles.TryGetValue(role, out var tools) ? tools : [];

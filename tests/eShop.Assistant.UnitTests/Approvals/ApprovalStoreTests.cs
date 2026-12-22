@@ -25,10 +25,11 @@ public class ApprovalStoreTests
     };
 
     private PendingApproval Create(string sub = "sub-1", string conversationId = "conv-1", Dictionary<string, object?>? args = null) =>
-        _store.Create(sub, conversationId, "cancel_order", args ?? Args());
+        _store.Create(sub, conversationId, "call-1", "cancel_order", args ?? Args());
 
-    private bool Consume(string sub = "sub-1", string tool = "cancel_order", int orderId = 42, string reason = "duplicate") =>
-        _store.TryConsumeForElicitation(sub, tool, orderId, reason);
+    private bool Consume(string sub = "sub-1", string tool = "cancel_order", int orderId = 42, string reason = "duplicate",
+        string conversationId = "conv-1", string toolCallId = "call-1") =>
+        _store.TryConsumeForElicitation(sub, conversationId, toolCallId, tool, orderId, reason);
 
     private Task<bool> Wait(PendingApproval approval) => _store.WaitAsync(approval.Id, TestContext.CancellationToken);
 
@@ -190,6 +191,19 @@ public class ApprovalStoreTests
     }
 
     [TestMethod]
+    public void Consume_OtherToolCallOrConversation_False()
+    {
+        var approval = Create();
+        _store.TryComplete(approval.Id, "sub-1", approve: true);
+
+        // The same user, tool, order and reason, but not the call the user saw.
+        Assert.IsFalse(Consume(toolCallId: "call-2"));
+        // Tool call ids are only unique per model answer in scripted mode, so the conversation counts too.
+        Assert.IsFalse(Consume(conversationId: "conv-2"));
+        Assert.IsTrue(Consume());
+    }
+
+    [TestMethod]
     public void Consume_Expired_False()
     {
         var approval = Create();
@@ -248,7 +262,7 @@ public class ApprovalStoreTests
     {
         // The timer can fire while the wall clock is still short of the expiry time.
         var store = new ApprovalStore(new LaggingClock(_time), Options.Create(new AssistantOptions { ApprovalTimeoutSeconds = 300 }));
-        var approval = store.Create("sub-1", "conv-1", "cancel_order", Args());
+        var approval = store.Create("sub-1", "conv-1", "call-1", "cancel_order", Args());
         var wait = store.WaitAsync(approval.Id, TestContext.CancellationToken);
 
         Expire();
