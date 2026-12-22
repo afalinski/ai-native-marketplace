@@ -194,6 +194,102 @@ public class DestructivePreviewTests
         Assert.AreEqual("denied", _sink.Events.OfType<ToolCallEvent>().First(e => e.Name == "get_order").Decision);
     }
 
+    // The role check comes first: a call that may not happen must not read the order either.
+    [TestMethod]
+    public async Task CustomerCancel_IsDeniedWithoutReadingTheOrder()
+    {
+        var options = new AssistantOptions
+        {
+            MaxModelCalls = 8,
+            TokenBudget = 30_000,
+            MaxOutputTokens = 1024,
+            HistoryMessages = 20,
+            ToolResultMaxChars = 8000,
+            ApprovalTimeoutSeconds = 300,
+            Roles = new Dictionary<string, string[]> { ["support"] = ["cancel_order"], ["customer"] = ["get_order"] },
+            DestructiveTools = ["cancel_order"],
+            DestructivePreviews = Opts.DestructivePreviews,
+        };
+        var o = Options.Create(options);
+        var reads = 0;
+        var cancel = AIFunctionFactory.Create((int order_id, string reason) => "cancelled", "cancel_order");
+        var service = new ChatService(_model, new ChatServiceTests.FakeTools(GetOrder(_ =>
+            {
+                reads++;
+                return Order7;
+            }), cancel), new ToolPolicy(o), new SystemPromptBuilder(), new ConversationStore(o, TimeProvider.System),
+            new DenyingApprovalGate(), o, NullLogger<ChatService>.Instance);
+
+        await service.RunAsync(ChatServiceTests.User("alice"), null, "cancel order 7", _sink,
+            TestContext.CancellationToken);
+
+        Assert.AreEqual(0, reads);
+        var call = _sink.Events.OfType<ToolCallEvent>().Single();
+        Assert.AreEqual(("cancel_order", "denied", "host"), (call.Name, call.Decision, call.Layer));
+    }
+
+    [TestMethod]
+    public async Task PreviewThatDoesNotAnswerInTime_TheCardSaysSo_AndTheTraceHasAResult()
+    {
+        var time = new FakeTimeProvider();
+        var slow = AIFunctionFactory.Create(async (int order_id, CancellationToken ct) =>
+        {
+            await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ct);
+            return Order7;
+        }, "get_order");
+        var previews = Previews(slow, time, maxChars: 8000);
+
+        var fetch = previews.FetchAsync(
+            "cancel_order", new Dictionary<string, object?> { ["order_id"] = 7 }, "call-1", _sink,
+            TestContext.CancellationToken);
+        time.Advance(TimeSpan.FromSeconds(9));
+        Assert.IsFalse(fetch.IsCompleted);
+        time.Advance(TimeSpan.FromSeconds(1));
+        var preview = await fetch;
+
+        Assert.IsFalse(preview!.Ok);
+        Assert.Contains("did not answer in time", preview.Note!);
+        var result = _sink.Events.OfType<ToolResultEvent>().Single();
+        Assert.AreEqual(("call-1-preview", false), (result.Id, result.Ok));
+    }
+
+    [TestMethod]
+    public async Task CancelledRequest_IsNotReportedAsAPreviewFailure()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        var slow = AIFunctionFactory.Create(async (int order_id, CancellationToken ct) =>
+        {
+            await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ct);
+            return Order7;
+        }, "get_order");
+
+        var fetch = Previews(slow, new FakeTimeProvider(), maxChars: 8000).FetchAsync(
+            "cancel_order", new Dictionary<string, object?> { ["order_id"] = 7 }, "call-1", _sink, cts.Token);
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => fetch);
+    }
+
+    [TestMethod]
+    public async Task PreviewLargerThanTheResultCap_IsNotPutOnTheCard()
+    {
+        var card = await CardAsync(Opts, GetOrder(_ => Order7 with { BuyerName = new string('x', 9000) }));
+
+        Assert.IsFalse(card.Preview!.Ok);
+        Assert.IsNull(card.Preview.Data);
+        Assert.Contains("too large", card.Preview.Note!);
+        Assert.IsLessThan(1000, card.Preview.Note!.Length);
+    }
+
+    private DestructivePreviews Previews(AIFunction read, TimeProvider time, int maxChars)
+    {
+        var policy = new ToolPolicy(Options.Create(Opts));
+        var wrapped = new PolicyFunction(
+            read, new("bob", "support", "conv-1"), policy, new DenyingApprovalGate(), _sink, NullLogger.Instance, maxChars);
+        return new DestructivePreviews(
+            Opts.DestructivePreviews, _ => wrapped, TimeSpan.FromSeconds(10), time, maxChars);
+    }
+
     [TestMethod]
     public async Task NoPreviewConfigured_CardHasNone()
     {

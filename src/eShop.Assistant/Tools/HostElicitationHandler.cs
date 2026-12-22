@@ -9,7 +9,7 @@ namespace eShop.Assistant.Tools;
 
 /// <summary>
 /// Answers the confirmation question of eShop.Mcp. It says yes only when the user approved exactly the running call,
-/// only when the question names the order of that call, and only once per approval.
+/// only when the question is to cancel the order of that call and names no other, and only once per approval.
 /// </summary>
 public sealed partial class HostElicitationHandler(ApprovalStore store)
 {
@@ -45,15 +45,31 @@ public sealed partial class HostElicitationHandler(ApprovalStore store)
         };
     }
 
-    // The first "order #N" is what the question is about. A later one can come from the reason or the buyer name.
-    private static bool AsksAbout(string? message, int orderId) =>
-        message is not null
-        && OrderReference().Match(message) is { Success: true } match
-        && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var asked)
-        && asked == orderId;
+    // The question must be "cancel order #N" for the approved N, and must not mention another order anywhere:
+    // not "and #8", not in the reason. Words may come before it, such as a note that the status changed.
+    private static bool AsksAbout(string? message, int orderId)
+    {
+        if (message is null)
+        {
+            return false;
+        }
 
-    [GeneratedRegex(@"\border\s*#\s*([0-9]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        var references = OrderReference().Matches(message);
+        var question = CancelQuestion().Match(message);
+        return question.Success
+            && references.Count > 0
+            && references[0].Index == question.Groups["order"].Index
+            && references.All(r =>
+                int.TryParse(r.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var asked)
+                && asked == orderId);
+    }
+
+    // "#8", "order #8" and "order 8".
+    [GeneratedRegex(@"(?:\border\s*#?|#)\s*([0-9]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OrderReference();
+
+    [GeneratedRegex(@"\bcancel\s+(?<order>order)\s*#\s*[0-9]+\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CancelQuestion();
 
     private static ElicitResult Decline() => new() { Action = "decline" };
 }

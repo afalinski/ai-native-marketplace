@@ -89,6 +89,17 @@ describe('ConfirmCard', () => {
     expect(container.querySelector('img')).toBeNull()
   })
 
+  it.each([
+    ['a line without a name', [{ units: 2, productName: 'Trail Map' }, { units: 1 }], '2 × Trail Mapunreadable item'],
+    ['a line that is not an object', [null, { units: 2, productName: 'Trail Map' }], 'unreadable item2 × Trail Map'],
+    ['lines that are not a list', 'three maps', 'unreadable item'],
+  ])('never shows a partial item list: %s', (_, lines, shown) => {
+    const odd = { ...preview, data: { ...preview.data, lines } }
+    render(<ConfirmCard approval={{ ...approval, preview: odd }} onAnswer={() => {}} />)
+
+    expect(previewRows().at(-1)).toEqual(['Items', shown])
+  })
+
   it('keeps the raw preview in a closed details block', () => {
     const { container } = render(<ConfirmCard approval={{ ...approval, preview }} onAnswer={() => {}} />)
 

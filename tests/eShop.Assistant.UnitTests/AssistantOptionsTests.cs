@@ -32,6 +32,7 @@ public class AssistantOptionsTests
         Assert.AreEqual(300, options.ApprovalTimeoutSeconds);
         Assert.AreEqual(20, options.MaxConversationsPerUser);
         Assert.AreEqual(120, options.ConversationIdleMinutes);
+        Assert.AreEqual(10, options.PreviewTimeoutSeconds);
         CollectionAssert.AreEqual(
             new[] { "search_catalog", "get_order", "find_orders", "find_stuck_orders", "get_buyer_summary", "cancel_order" },
             options.Roles["support"]);
@@ -72,6 +73,8 @@ public class AssistantOptionsTests
     [DataRow("ApprovalTimeoutSeconds", "-1")]
     [DataRow("MaxConversationsPerUser", "0")]
     [DataRow("ConversationIdleMinutes", "0")]
+    [DataRow("PreviewTimeoutSeconds", "0")]
+    [DataRow("PreviewTimeoutSeconds", "600")]
     public void InvalidLimit_FailsAtStart(string name, string value)
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b

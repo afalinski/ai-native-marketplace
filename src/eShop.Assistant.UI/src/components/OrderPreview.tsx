@@ -5,9 +5,12 @@ const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
 
+const unreadable = 'unreadable item'
+
+// A line that cannot be read keeps its place: a shorter list would look complete.
 const line = (value: unknown) => {
   const { units, productName } = record(value)
-  return typeof productName === 'string' && typeof units === 'number' ? [`${units} × ${productName}`] : []
+  return typeof productName === 'string' && typeof units === 'number' ? `${units} × ${productName}` : unreadable
 }
 
 /** What the host read before it asked. The data is untrusted: it is only ever shown as text. */
@@ -21,7 +24,7 @@ export function OrderPreview({ preview }: { preview: ApprovalPreview }) {
   }
 
   const { buyerName, total, status, lines } = record(preview.data)
-  const items = Array.isArray(lines) ? lines.flatMap(line) : []
+  const items = Array.isArray(lines) ? lines.map(line) : lines === undefined ? [] : [unreadable]
   const rows = [
     ['Buyer', typeof buyerName === 'string' ? buyerName : null],
     ['Total', typeof total === 'number' ? money.format(total) : null],

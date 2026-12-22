@@ -46,7 +46,7 @@ public sealed class PolicyFunction(
         if (decision == PolicyDecision.NeedsApproval)
         {
             // Read before the card is made, so that the time to answer does not include the read.
-            var preview = previews is null ? null : await previews.FetchAsync(Name, args, id, cancellationToken);
+            var preview = previews is null ? null : await previews.FetchAsync(Name, args, id, sink, cancellationToken);
             var approved = await gate.RequestAsync(context, id, Name, args, preview, sink, cancellationToken);
             if (!approved)
             {

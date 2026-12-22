@@ -10,14 +10,15 @@ namespace eShop.Assistant.Policy;
 /// The result goes to the card only, not to the model. It is untrusted data: it is shown, never followed.
 /// </summary>
 public sealed class DestructivePreviews(
-    IReadOnlyDictionary<string, PreviewOptions> previews, Func<string, AIFunction?> findTool)
+    IReadOnlyDictionary<string, PreviewOptions> previews, Func<string, AIFunction?> findTool,
+    TimeSpan timeout, TimeProvider time, int maxDataChars)
 {
     private const string Failed = "The preview could not be loaded, so check the request yourself before you approve.";
     private const int MaxErrorChars = 300;
 
     /// <summary>Null when the tool has no preview configured. A failure is a preview that says so, never an exception.</summary>
     public async Task<ApprovalPreview?> FetchAsync(
-        string tool, IReadOnlyDictionary<string, object?> args, string callId, CancellationToken ct)
+        string tool, IReadOnlyDictionary<string, object?> args, string callId, IChatEventSink sink, CancellationToken ct)
     {
         if (!previews.TryGetValue(tool, out var preview))
         {
@@ -43,7 +44,20 @@ public sealed class DestructivePreviews(
         // Its own id: the trace pairs results with calls by id.
         var record = new CallRecord($"{callId}-preview");
         previewArgs.Context = new Dictionary<object, object?> { [typeof(CallRecord)] = record };
-        var text = (await function.InvokeAsync(previewArgs, ct))?.ToString() ?? string.Empty;
+        // The user waits for the card, so the read has its own short limit.
+        using var limit = new CancellationTokenSource(timeout, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+        string text;
+        try
+        {
+            text = (await function.InvokeAsync(previewArgs, linked.Token))?.ToString() ?? string.Empty;
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            // The call is in the trace already; without a result it would look as if it still ran.
+            await sink.WriteAsync(new ToolResultEvent(record.Id, false, "error: the preview did not answer in time"), ct);
+            return Failure(preview.Tool, "The read did not answer in time.");
+        }
 
         if (Read(record.Result) is not (var data, var message))
         {
@@ -55,9 +69,15 @@ public sealed class DestructivePreviews(
             return Failure(preview.Tool, message ?? text);
         }
 
-        return data is { ValueKind: JsonValueKind.Object }
-            ? new ApprovalPreview(preview.Tool, true, data, null)
-            : Failure(preview.Tool, "The answer could not be read.");
+        if (data is not { ValueKind: JsonValueKind.Object } facts)
+        {
+            return Failure(preview.Tool, "The answer could not be read.");
+        }
+
+        // Refused, not cut: half a record on a card would mislead.
+        return facts.GetRawText().Length > maxDataChars
+            ? Failure(preview.Tool, "The answer is too large to show.")
+            : new ApprovalPreview(preview.Tool, true, facts, null);
     }
 
     private static ApprovalPreview Failure(string tool, string detail) =>

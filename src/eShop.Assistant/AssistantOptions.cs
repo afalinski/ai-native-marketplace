@@ -50,6 +50,10 @@ public sealed class AssistantOptions : IValidatableObject
     /// <summary>For a destructive tool, the read that the confirmation card shows before the user answers.</summary>
     public Dictionary<string, PreviewOptions> DestructivePreviews { get; set; } = [];
 
+    /// <summary>How long a preview may take before the card is shown without it.</summary>
+    [Range(1, 60)]
+    public int PreviewTimeoutSeconds { get; set; } = 10;
+
     public string? AnthropicApiKey { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
