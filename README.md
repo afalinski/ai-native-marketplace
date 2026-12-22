@@ -10,6 +10,7 @@ This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how 
 - [tools/pipeline](tools/pipeline/): the issue-to-PR agent pipeline, where the tests, the round limit and the escalation are plain code.
 - [docs/experiments.md](docs/experiments.md): measured experiments, including the ones that failed.
 - [docs/adr](docs/adr/): the decisions and their trade-offs.
+- [docs/owner-decisions.md](docs/owner-decisions.md): where I rejected or changed what the agents proposed.
 - [docs/architecture/overview.md](docs/architecture/overview.md): the discovery output, a map of the upstream system with evidence by file and line.
 - (stage 3b) [src/eShop.Assistant](src/eShop.Assistant/), [src/eShop.Assistant.UI](src/eShop.Assistant.UI/) and [TokenExchangeGrantValidator.cs](src/Identity.API/Services/TokenExchangeGrantValidator.cs): a chat host with a tool policy and approvals, its web UI, and RFC 8693 token exchange that carries the user's identity to the services.
 

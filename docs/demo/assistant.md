@@ -14,7 +14,7 @@ This path was checked end to end in scripted mode on 2026-12-22. It was never ru
 
 Aspire generates `mcp-client-secret`, `mcp-readonly-password` and `assistant-client-secret` on the first start and keeps them in user secrets. You do not set them.
 
-A Claude key is optional, and setting it is the owner's own action:
+A Claude key is optional, and setting it is up to you:
 
 ```powershell
 dotnet user-secrets set Parameters:anthropic-api-key <key> --project src/eShop.AppHost
