@@ -28,11 +28,13 @@ public class McpTokenExchangerTests
         }
     }
 
-    private static IConfiguration Config(string? secret = "s3cret") =>
+    private static IConfiguration Config(string? secret = "s3cret", string? resourceUrl = "http://mcp/mcp", string? mcpUrl = null) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Identity:Url"] = "http://identity/",
             ["Identity:ClientSecret"] = secret,
+            ["Mcp:ResourceUrl"] = resourceUrl,
+            ["Mcp:Url"] = mcpUrl,
         }).Build();
 
     [TestMethod]
@@ -53,9 +55,23 @@ public class McpTokenExchangerTests
         Assert.AreEqual("user-token", form["subject_token"]);
         Assert.AreEqual("urn:ietf:params:oauth:token-type:access_token", form["subject_token_type"]);
         Assert.AreEqual("eshop-mcp", form["scope"]);
+        Assert.AreEqual("http://mcp/mcp", form["resource"]);
         Assert.AreEqual("Basic", handler.Request.Headers.Authorization!.Scheme);
         var basic = Encoding.UTF8.GetString(Convert.FromBase64String(handler.Request.Headers.Authorization.Parameter!));
         Assert.AreEqual("eshop-assistant:s3cret", basic);
+    }
+
+    // Without Mcp:ResourceUrl the resource is the URL that the host calls.
+    [TestMethod]
+    public async Task Exchanger_WithoutResourceUrl_NamesTheMcpEndpoint()
+    {
+        using var handler = new CapturingHandler(HttpStatusCode.OK, """{"access_token":"mcp-token","expires_in":300,"token_type":"Bearer"}""");
+        using var http = new HttpClient(handler);
+        var exchanger = new McpTokenExchanger(http, Config(resourceUrl: null, mcpUrl: "http://other/"), TimeProvider.System);
+
+        await exchanger.ExchangeAsync("user-token", TestContext.CancellationToken);
+
+        Assert.Contains("resource=" + Uri.EscapeDataString("http://other/mcp"), handler.Body);
     }
 
     [TestMethod]

@@ -1,8 +1,18 @@
-﻿internal static class Extensions
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+
+internal static class Extensions
 {
     public static void AddApplicationServices(this IHostApplicationBuilder builder)
     {
         builder.AddDefaultAuthentication();
+
+        // The shared setup turns audience validation off. Webhooks turns it back on: a token that Identity.API
+        // issued for the assistant or the MCP server is not a token for Webhooks.
+        builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+        {
+            options.TokenValidationParameters.ValidateAudience = true;
+            options.TokenValidationParameters.ValidAudience = "webhooks";
+        });
 
         builder.AddRabbitMqEventBus("eventbus")
                .AddEventBusSubscriptions();

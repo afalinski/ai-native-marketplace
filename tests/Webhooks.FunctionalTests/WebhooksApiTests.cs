@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using Asp.Versioning;
 using Asp.Versioning.Http;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
 
 namespace eShop.Webhooks.FunctionalTests;
 
@@ -13,6 +15,17 @@ public sealed class WebhooksApiTests(WebhooksApiFixture fixture) : IClassFixture
         var client = fixture.CreateDefaultClient(handler);
         client.DefaultRequestHeaders.Add("X-Test-User", userId);
         return client;
+    }
+
+    // The fixture replaces the user with a fake one, so no real token reaches the handler: the options are checked.
+    [Fact]
+    public void ValidatesItsAudience()
+    {
+        var parameters = fixture.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme).TokenValidationParameters;
+
+        Assert.True(parameters.ValidateAudience);
+        Assert.Equal("webhooks", parameters.ValidAudience);
     }
 
     [Fact]

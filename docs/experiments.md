@@ -271,3 +271,70 @@ Conclusion: when `--agent` is re-passed on `--resume`, the resumed session is of
 - Conclusion: the approach is documented but not reliable today. For a team, the Console API key (ADR-008 decision 2) stays the right choice. Andrei kept the workflow and secret, and reviews PRs locally with `/code-review <PR>` until #1614 is fixed or a Console key is funded. On 2026-12-22 the pull request trigger was switched to manual dispatch, because a red check on every PR misleads readers. Lessons:
   - A workflow change must reach the default branch before it takes effect.
   - "Success" in the Actions UI can hide a skipped or failed review.
+
+## E15. Cold review by AI reviewer personas, before and after fixes (2026-12-22)
+
+- **Hypothesis.** People who receive this repository often ask an AI to review it. Independent AI reviewers find real problems. Fixing those problems, without writing anything aimed at the reviewers, raises their assessment.
+- **Setup.** The kit and the raw answers of all twelve runs are in [eval/repo-review/](../eval/repo-review/):
+  - Four personas, each with a fixed prompt and a fixed output shape:
+    - a recruiter who has only the GitHub link;
+    - a senior .NET and AI hiring manager working on a clone;
+    - a security reviewer working on a clone;
+    - an MCP specialist working on a clone.
+  - Each run starts from a fresh clone in a folder outside the project, with the kit hidden by sparse checkout.
+  - The recruiter ran on Sonnet; the three clone reviewers ran on Opus.
+  - Every reviewer was a new Claude Code subagent. These subagents run in the same tool as the work, so the setup is not fully blind: one recruiter run said its session had some local context and that it did not use it as evidence.
+  - Each persona had one run per round, not the three the kit asks for.
+- **What I did.**
+  - Round 1 on commit `c9cb558`, after stage 3b was merged. Then fixes (PR #11).
+  - Round 2 on `5fa08e3`. Then fixes (PR #12).
+  - Round 3 on `451cf69`.
+  - I checked every finding against the code before fixing it.
+  - I added no text aimed at reviewers. The changes were code fixes, tests, documentation that matches the code, and an honest list of limits.
+- **Result.** Scores are given as fit for the role / code quality / security / evidence of own work, each out of 10.
+
+  | Persona | Round 1 | Round 2 | Round 3 |
+  | --- | --- | --- | --- |
+  | Recruiter (link only) | 7 / 7 / 7 / 4 | 8 / 7 / 7 / 5 | 8 / 7 / 7 / 4 |
+  | Hiring manager | 7 / 8 / 7 / 4 | 8 / 8 / 7 / 5 | 7 / 8 / 7 / 4 |
+  | Security reviewer | 8 / 8 / 7 / 5 | 8 / 7 / 7 / 5 | 9 / 8 / 8 / 6 |
+  | MCP specialist | 8 / 8 / 7 / 5 | 8 / 7 / 8 / 5 | 9 / 8 / 8 / 6 |
+
+  - **Verdicts.** Every run recommended an interview or a hire signal of "yes". None reported a high-severity finding after round 1.
+  - **Round 1 findings that later counted as strengths** (all fixed in PR #11):
+    - the RFC 8707 `resource` parameter was stripped, so MCP tokens were bound to a name instead of the server URL;
+    - the elicitation state was not bound to the user;
+    - the host answered the server's question without showing the user the buyer, total and status;
+    - Ordering could be called directly with the new tokens;
+    - the MCP tests did not run in CI;
+    - the pipeline passed a round in which no test ran.
+  - **Round 2 findings** (fixed in PR #12):
+    - a shopper could cancel another buyer's order;
+    - Ordering did not check the audience on its other routes;
+    - the host matched the server's question with a regex over its text;
+    - links in model output were clickable.
+  - **Still raised in round 3,** each stated in the README "Known limits":
+    - no run with a real model;
+    - authorship: the code was written by agents;
+    - in-memory state on a single instance;
+    - upstream Ordering gaps (GET any order, user id taken from the body);
+    - roles instead of scopes;
+    - no Client ID Metadata Documents;
+    - the host answers the server's question itself after the user approves the card.
+  - **After round 3, not reviewed cold again:** a small polish (PR #13).
+    - The host now sends `resource` in its token request.
+    - Basket and Webhooks validate the audience.
+    - The prompts that name support-only tools need the support role.
+- **Conclusion.**
+  - The reviewers found real defects, including one that tests had missed and that the fixes closed: a shopper could cancel any order.
+  - Scores for security and MCP rose by one point. Fit rose by up to two points. Evidence of own work did not move (4 to 6). That score depends on authorship, which a code change cannot alter, and on the openly disclosed use of agents.
+  - Reviewers noticed the kit itself and said the presentation was tuned for AI review. This is true, and it is disclosed.
+  - The limits of this experiment:
+    - one run per persona and round, and one point is noise;
+    - one tool;
+    - reviewers that are not fully blind;
+    - the hiring-manager and recruiter scores went up and down between rounds without a matching change in their findings.
+- **Next.**
+  - Repeat with three runs per persona.
+  - Use other tools (ChatGPT or Codex, Gemini) with memory and custom instructions turned off.
+  - Use a separate account for the link-only runs.

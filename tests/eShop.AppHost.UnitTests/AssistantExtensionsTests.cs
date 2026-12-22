@@ -121,19 +121,21 @@ public class AssistantExtensionsTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task AddMcpResourceUrl_GivesIdentityAndServerTheSameUrl(bool publish)
+    public async Task AddMcpResourceUrl_GivesIdentityServerAndHostTheSameUrl(bool publish)
     {
-        var (builder, identity, identityAnnotations, _, _) = AddAssistant(args: publish ? ["--publisher", "manifest"] : null);
+        var (builder, identity, identityAnnotations, assistant, _) = AddAssistant(args: publish ? ["--publisher", "manifest"] : null);
+        var assistantAnnotations = assistant.Resource.Annotations.Count;
         var mcp = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "eshop-mcp"));
         var mcpAnnotations = mcp.Resource.Annotations.Count;
 
-        builder.AddMcpResourceUrl(identity, mcp);
+        builder.AddMcpResourceUrl(identity, mcp, assistant);
 
         var url = Assert.IsInstanceOfType<ReferenceExpression>(
             (await GetEnvironment(builder, identity.Resource, identityAnnotations))["McpResourceUrl"]);
         Assert.AreEqual("{0}/mcp", url.Format);
         AssertEndpoint(url.ValueProviders.Single(), "eshop-mcp");
         Assert.AreSame(url, (await GetEnvironment(builder, mcp.Resource, mcpAnnotations))["Mcp__ResourceUrl"]);
+        Assert.AreSame(url, (await GetEnvironment(builder, assistant.Resource, assistantAnnotations))["Mcp__ResourceUrl"]);
     }
 
     private static (

@@ -80,6 +80,23 @@ public sealed class ResourcesAndPromptsTests : IAsyncLifetime
         Assert.Contains("eshop://ordering/status-lifecycle", text);
     }
 
+    // The prompts tell the model to call tools that only support may call, so they need the same role.
+    [Theory]
+    [InlineData("investigate-stuck-order")]
+    [InlineData("daily-ordering-report")]
+    public async Task Customer_cannot_see_or_get_support_prompts(string name)
+    {
+        await using var customer = await _factory.CreateClientAsync(role: null);
+
+        var prompts = await customer.ListPromptsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(prompts, p => p.Name == name);
+        await Assert.ThrowsAsync<McpProtocolException>(
+            () => customer.GetPromptAsync(name, new Dictionary<string, object> { ["order_id"] = 9002 }, cancellationToken: TestContext.Current.CancellationToken).AsTask());
+
+        var forSupport = await _client.ListPromptsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Contains(forSupport, p => p.Name == name);
+    }
+
     [Fact]
     public async Task Daily_report_prompt_mentions_tools()
     {

@@ -81,7 +81,7 @@ The server requires a token, and Identity.API has no Dynamic Client Registration
 | `support` | `Pass123$` | all tools |
 | `alice` | `Pass123$` | `search_catalog` only |
 
-Identity.API seeds the `support` user only when it runs in the Development environment, as it does under the AppHost. The resources and prompts need a token, but no role.
+Identity.API seeds the `support` user only when it runs in the Development environment, as it does under the AppHost. The resources need a token, but no role. The two prompts name support-only tools, so only `support` can list and get them.
 
 The access token lives 10 minutes, and Claude Code renews it with a refresh token for at most 8 hours; after that you sign in again. Identity.API keeps refresh tokens in memory, so after a restart of the AppHost you may have to sign in again. To change the user, clear the authentication in `/mcp` and sign out on `https://localhost:5243`, otherwise the browser session signs in the same user.
 
@@ -100,7 +100,7 @@ claude
 - **Token.** `/mcp` accepts only a JWT from Identity.API whose audience is the canonical URL of this server (`http://localhost:5230/mcp`). A request without one gets 401 with a link to the metadata at `/.well-known/oauth-protected-resource/mcp`, which names Identity.API as the authorization server.
 - **Role.** Every tool except `search_catalog` requires the role `support`.
 - **Two kinds of callers.** Claude Code signs the user in with the `claude-code` client. The eShop Assistant exchanges its user's token for a token for this server (RFC 8693 token exchange, client `eshop-assistant`, scope `eshop-mcp`).
-- **Resource parameter (RFC 8707).** MCP clients send the server URL as `resource`. Identity.API has an API resource named by that URL, with the scope `eshop-mcp`, so the token is bound to this server. The AppHost gives the same URL to Identity.API (`McpResourceUrl`) and to the server (`Mcp:ResourceUrl`), which uses it as the accepted audience and as `resource` in its metadata. Without the URL, Identity.API does not register the resource or the scope, and the server does not start. Both refuse to start with a value that is not an absolute `http` or `https` URL. If you change the URL, change `.mcp.json` too.
+- **Resource parameter (RFC 8707).** MCP clients send the server URL as `resource`. Identity.API has an API resource named by that URL, with the scope `eshop-mcp`, so the token is bound to this server. The AppHost gives the same URL to Identity.API (`McpResourceUrl`), to the server (`Mcp:ResourceUrl`), which uses it as the accepted audience and as `resource` in its metadata, and to the eShop Assistant host (`Mcp:ResourceUrl`), which sends it as `resource` in its token exchange. Without the URL, Identity.API does not register the resource or the scope, and the server does not start. Both refuse to start with a value that is not an absolute `http` or `https` URL. If you change the URL, change `.mcp.json` too.
 - **Duende license.** Duende IdentityServer counts resource indicators ("resource isolation") as an Enterprise Edition feature. Without a license key it works for development and testing and writes a license message to the log. Its trial-mode message also warns that a future version may require a restart or a license key after a request threshold. Production use needs that license.
 
 ## Tools, resources and prompts
@@ -117,8 +117,8 @@ Every tool has a title and is marked closed-world (`OpenWorld = false`). The rea
 | Tool | `cancel_order` | Destructive | Cancel an order through Ordering.API, after the human confirms. |
 | Resource | `eshop://ordering/status-lifecycle` | | The order status lifecycle and which service moves each step. |
 | Resource | `eshop://docs/architecture/{+name}` | | The architecture docs of the repo. |
-| Prompt | `investigate-stuck-order` | | Steps to find out why one order does not move forward. |
-| Prompt | `daily-ordering-report` | | Steps to write a daily report with counts and stuck orders. |
+| Prompt | `investigate-stuck-order` | | Steps to find out why one order does not move forward. Role `support`. |
+| Prompt | `daily-ordering-report` | | Steps to write a daily report with counts and stuck orders. Role `support`. |
 
 List tools return at most 50 rows (default 20) and say when the result was cut.
 

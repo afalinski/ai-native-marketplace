@@ -54,8 +54,8 @@ var mcp = builder.AddDotnetProject("eshop-mcp", "../eShop.Mcp")
     .WaitFor(catalogApi)
     .WaitFor(orderingApi);
 
-builder.AddMcpResourceUrl(identityApi, mcp);
-builder.AddAssistant(identityApi, identityEndpoint, mcp);
+var (assistant, _) = builder.AddAssistant(identityApi, identityEndpoint, mcp);
+builder.AddMcpResourceUrl(identityApi, mcp, assistant);
 builder.AddClaudeCodeClient(identityApi);
 
 // Set McpEval=true to start only what the eShop.Mcp evaluation and the assistant demo need:
