@@ -4,6 +4,7 @@
 - Revised at commit dde18d6 against `docs/architecture/verification.md`. ARCH-04 to ARCH-15 were read in the working tree at dde18d6. See the Revision log at the end.
 - Inputs: explorer cards in `docs/architecture/services/` (CAT, BAS, ORD, PRC, IDN, WHK, WEB, PLT) and `docs/architecture/themes/` (EVT, SEC).
 - Claim IDs in brackets point to those cards. Claims added by this overview use the `[ARCH-NN]` prefix and carry their own evidence (section 0).
+- This map shows the system as discovered. It is not updated for later work: for example, Ordering.API now checks the token audience and who may cancel ([ADR-009](../adr/0009-eshop-assistant.md)).
 - Out of scope, as in the cards: `src/ClientApp` and `src/HybridApp`. Exception: ARCH-08 cites one ClientApp file, because removing token claims affects that client.
 
 ## 0. Architect claims and card reconciliation

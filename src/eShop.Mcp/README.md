@@ -144,7 +144,7 @@ The model cannot set `inputResponses`. The MCP client sets them, after it has sh
 
 Prompt injection is handled by the human. The confirmation dialog shows the exact order and the reason, so the human can see what will happen. The model cannot skip the dialog.
 
-The `orders` scope of the `eshop-mcp` client covers all Ordering.API endpoints (for example, it can also ship an order). The server exposes only cancel, but the token itself is not limited to it. Ordering.API accepts a cancel only with a token issued for it (audience `orders`), and an exchanged token only from a `support` user. It does not check who owns the order.
+The `orders` scope of the `eshop-mcp` client is not limited to cancel: the exchanged token can also read and create orders. It cannot ship, because Ordering.API refuses a delegated token there, and it can cancel only for a `support` user. The server exposes only cancel.
 
 Not covered: a human who confirms without reading, and an attacker who controls the MCP client on the developer machine.
 
@@ -155,4 +155,6 @@ Not covered: a human who confirms without reading, and an attacker who controls 
 - **Totals differ from the eShop code.** eShop `Order.GetTotal()` ignores the item discount. `get_order` subtracts it. Only one seeded order (9015) has a discount.
 - **Used confirmations are remembered in memory.** A restart or a second replica does not know which states were already used. The order is re-checked, so a second cancel of a cancelled order is blocked by its status.
 - **No retry for cancel.** `AddServiceDefaults` gives every HttpClient a retry policy. The Ordering client keeps the timeout and the circuit breaker but has retries switched off for PUT, so one cancel sends one request. A failed call is reported, not retried. Ordering can hide a failed command behind a 500, so the message may only say "Ordering service error". After a timeout the state is unknown: the message says so and tells the user to check with `get_order`.
+- **Roles, not scopes.** There is one scope, `eshop-mcp`, and the server checks the audience and the role, not the scope. A call that the role does not allow gets an MCP error, not `403 insufficient_scope` with the scope to ask for (the MCP specification says a server SHOULD send that). This is a deliberate choice for two users and one role. With scopes it could be `catalog.read` for `search_catalog`, `orders.read` for the other read tools and `orders.cancel` for `cancel_order`, and the client would ask for `orders.cancel` only when it needs it.
+- **Pre-registered clients only.** There is no Dynamic Client Registration and no Client ID Metadata Documents.
 - **Local use only.** No TLS on the MCP port, so the token travels over plain HTTP on localhost. The `claude-code` client and its fixed callback port are for development.
