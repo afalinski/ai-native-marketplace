@@ -14,28 +14,60 @@ interface Props {
   onClose?: () => void
 }
 
-function pretty(text: string): string {
+function parse(text: string): unknown {
   try {
-    const value: unknown = JSON.parse(text)
-    return typeof value === 'object' && value !== null ? JSON.stringify(value, null, 2) : text
+    return JSON.parse(text)
   } catch {
-    return text
+    return undefined
+  }
+}
+
+const isTextBlock = (value: unknown): value is { $type: 'text'; text: string } =>
+  typeof value === 'object' &&
+  value !== null &&
+  '$type' in value &&
+  value.$type === 'text' &&
+  'text' in value &&
+  typeof value.text === 'string'
+
+/**
+ * MCP results arrive as serialized content blocks: `{"$type":"text","text":"…"}`, or an array of them.
+ * Returns what to show; `plain` is prose taken out of such an envelope, `raw` the envelope itself.
+ */
+function readable(text: string): { shown: string; plain: boolean; raw?: string } {
+  let value = parse(text)
+  const blocks = Array.isArray(value) ? value : [value]
+  const unwrapped = blocks.length > 0 && blocks.every(isTextBlock)
+  const inner = unwrapped ? blocks.map((block) => block.text).join('\n') : text
+  if (unwrapped) value = parse(inner)
+
+  const json = typeof value === 'object' && value !== null
+  return {
+    shown: json ? JSON.stringify(value, null, 2) : inner,
+    plain: unwrapped && !json,
+    raw: unwrapped ? text : undefined,
   }
 }
 
 function Result({ label, text }: { label: string; text: string }) {
   const [open, setOpen] = useState(false)
-  const shown = pretty(text)
+  const { shown, plain, raw } = readable(text)
   const long = shown.split('\n').length > 6 || shown.length > 400
 
   return (
     <div className={label === 'failed' ? 'result result-failed' : 'result'}>
       <span className="result-label">{label}: </span>
-      <pre className={long && !open ? 'clamped' : undefined}>{shown}</pre>
+      <pre className={[plain && 'plain', long && !open && 'clamped'].filter(Boolean).join(' ') || undefined}>{shown}</pre>
       {long && (
         <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? 'Show less' : 'Show all'}
         </button>
+      )}
+      {raw && (
+        <details className="raw">
+          <summary>Raw</summary>
+          <pre>{raw}</pre>
+        </details>
       )}
     </div>
   )

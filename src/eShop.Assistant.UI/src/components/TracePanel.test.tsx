@@ -61,3 +61,60 @@ describe('TracePanel', () => {
     expect(shown).toContain('Not run')
   })
 })
+
+describe('TracePanel results', () => {
+  afterEach(cleanup)
+
+  const envelope = (text: string) => ({ $type: 'text', text })
+
+  const shown = (value: unknown) => {
+    const result = { ok: true, text: JSON.stringify(value) }
+    const { container } = render(<TracePanel trace={[entry([result], { decision: 'allowed' })]} busy={false} />)
+    const raw = container.querySelector('details.raw')
+    return {
+      text: container.querySelector('.result > pre')!.textContent,
+      plain: container.querySelector('.result > pre')!.classList.contains('plain'),
+      raw: raw?.querySelector('pre')?.textContent,
+      open: raw?.hasAttribute('open'),
+    }
+  }
+
+  it('pretty-prints the JSON inside an MCP text envelope, and keeps the raw value collapsed', () => {
+    const value = envelope('{"orders":[{"id":9002}]}')
+
+    expect(shown(value)).toEqual({
+      text: JSON.stringify({ orders: [{ id: 9002 }] }, null, 2),
+      plain: false,
+      raw: JSON.stringify(value),
+      open: false,
+    })
+  })
+
+  it('shows the plain text inside an envelope as text', () => {
+    expect(shown(envelope('Order 9002 cancelled.'))).toMatchObject({ text: 'Order 9002 cancelled.', plain: true })
+  })
+
+  it('joins the texts of several content blocks', () => {
+    expect(shown([envelope('one'), envelope('two')])).toMatchObject({ text: 'one\ntwo', plain: true })
+  })
+
+  it.each([
+    { orders: [] },
+    [{ id: 1 }],
+    [],
+    { $type: 'image', text: 'x' },
+    [{ $type: 'text', text: 'a' }, { id: 1 }],
+  ])('leaves other JSON as it was: %j', (value) => {
+    expect(shown(value)).toEqual({ text: JSON.stringify(value, null, 2), plain: false, raw: undefined, open: undefined })
+  })
+
+  it('never renders the inner text as HTML', () => {
+    const value = envelope('<img src="https://evil.test/x.png">')
+    const { container } = render(
+      <TracePanel trace={[entry([{ ok: false, text: JSON.stringify(value) }])]} busy={false} />,
+    )
+
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.textContent).toContain('failed: <img')
+  })
+})

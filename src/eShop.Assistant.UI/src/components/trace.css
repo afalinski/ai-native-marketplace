@@ -150,6 +150,21 @@
   mask-image: linear-gradient(#000 65%, transparent);
 }
 
+.result pre.plain {
+  font-family: inherit;
+  font-size: 0.867rem;
+}
+
+.raw {
+  align-self: stretch;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.raw summary {
+  cursor: pointer;
+}
+
 .result-failed pre {
   background: var(--warning-soft);
   color: var(--warning-text);
