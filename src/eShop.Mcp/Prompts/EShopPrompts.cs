@@ -1,5 +1,7 @@
 using System.ComponentModel;
 
+using Microsoft.AspNetCore.Authorization;
+
 using ModelContextProtocol.Server;
 
 namespace eShop.Mcp.Prompts;
@@ -7,7 +9,9 @@ namespace eShop.Mcp.Prompts;
 [McpServerPromptType]
 public sealed class EShopPrompts
 {
+    // Both prompts tell the model to call support-only tools, so they need the same role as those tools.
     [McpServerPrompt(Name = "investigate-stuck-order")]
+    [Authorize(Roles = McpRoles.Support)]
     [Description("Find out why an order does not move forward and which service should act next.")]
     public static string InvestigateStuckOrder(
         [Description("The order id")] int order_id)
@@ -24,6 +28,7 @@ public sealed class EShopPrompts
     }
 
     [McpServerPrompt(Name = "daily-ordering-report")]
+    [Authorize(Roles = McpRoles.Support)]
     [Description("Write a short daily report about orders and stuck orders.")]
     public static string DailyOrderingReport()
     {
