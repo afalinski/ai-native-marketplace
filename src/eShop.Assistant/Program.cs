@@ -1,6 +1,7 @@
 using Anthropic;
 using eShop.Assistant;
 using eShop.Assistant.Api;
+using eShop.Assistant.Approvals;
 using eShop.Assistant.Chat;
 using eShop.Assistant.Identity;
 using eShop.Assistant.Llm;
@@ -61,7 +62,8 @@ else
 builder.Services.AddSingleton<ToolPolicy>();
 builder.Services.AddSingleton<SystemPromptBuilder>();
 builder.Services.AddSingleton<ConversationStore>();
-builder.Services.AddSingleton<IApprovalGate, DenyingApprovalGate>();
+builder.Services.AddSingleton<ApprovalStore>();
+builder.Services.AddSingleton<IApprovalGate, StoreApprovalGate>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<UserTokenAccessor>();
 if (string.IsNullOrWhiteSpace(builder.Configuration["Mcp:Url"]))

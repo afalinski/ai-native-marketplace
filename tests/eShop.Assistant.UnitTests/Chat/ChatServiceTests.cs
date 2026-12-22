@@ -18,7 +18,7 @@ public class ChatServiceTests
 {
     public TestContext TestContext { get; set; } = null!;
 
-    private sealed class ListSink : IChatEventSink
+    internal sealed class ListSink : IChatEventSink
     {
         public List<ChatEvent> Events { get; } = [];
 
@@ -29,13 +29,13 @@ public class ChatServiceTests
         }
     }
 
-    private sealed class FakeTools(params AIFunction[] tools) : IToolSource
+    internal sealed class FakeTools(params AIFunction[] tools) : IToolSource
     {
         public Task<IReadOnlyList<AIFunction>> GetToolsAsync(ClaimsPrincipal user, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<AIFunction>>(tools);
     }
 
-    private static readonly AssistantOptions Opts = new()
+    internal static readonly AssistantOptions Opts = new()
     {
         Model = "m",
         MaxModelCalls = 8,
@@ -43,6 +43,7 @@ public class ChatServiceTests
         MaxOutputTokens = 1024,
         HistoryMessages = 20,
         ToolResultMaxChars = 8000,
+        ApprovalTimeoutSeconds = 300,
         Roles = new Dictionary<string, string[]>
         {
             ["support"] = ["search_catalog", "cancel_order"],
@@ -51,7 +52,7 @@ public class ChatServiceTests
         DestructiveTools = ["cancel_order"],
     };
 
-    private static ClaimsPrincipal User(string sub, bool support = false)
+    internal static ClaimsPrincipal User(string sub, bool support = false)
     {
         var claims = new List<Claim> { new("sub", sub) };
         if (support)
