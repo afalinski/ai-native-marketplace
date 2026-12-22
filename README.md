@@ -11,7 +11,7 @@ This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how 
 - [docs/experiments.md](docs/experiments.md): measured experiments, including the ones that failed.
 - [docs/adr](docs/adr/): the decisions and their trade-offs.
 - [docs/architecture/overview.md](docs/architecture/overview.md): the discovery output, a map of the upstream system with evidence by file and line.
-- (stage 3b, on branch `stage3b-assistant` until merged into `ai-workflow`) [src/eShop.Assistant](src/eShop.Assistant/), [src/eShop.Assistant.UI](src/eShop.Assistant.UI/) and [TokenExchangeGrantValidator.cs](src/Identity.API/Services/TokenExchangeGrantValidator.cs): a chat host with a tool policy and approvals, its web UI, and RFC 8693 token exchange that carries the user's identity to the services.
+- (stage 3b) [src/eShop.Assistant](src/eShop.Assistant/), [src/eShop.Assistant.UI](src/eShop.Assistant.UI/) and [TokenExchangeGrantValidator.cs](src/Identity.API/Services/TokenExchangeGrantValidator.cs): a chat host with a tool policy and approvals, its web UI, and RFC 8693 token exchange that carries the user's identity to the services.
 
 ### What is mine and what is upstream
 
@@ -130,7 +130,7 @@ All costs are client-side estimates from `claude -p`, not bills. Sources: [docs/
 - The assistant was never run with a real Claude model. It was verified end to end in scripted mode. How the Anthropic adapter reports token usage in a stream is unverified; the token budget sums the usage updates, and over-counting fails safe.
 - The MCP comparison (E10) is a pilot with one run per question.
 - Issue #4 (`POST /api/orders` returns 200 when the create fails) is still open: the live run escalated, and the fix was not merged.
-- Stage 3b added token checks to the MCP server, and Claude Code cannot sign in yet. So the `eshop` entry in `.mcp.json`, the [demo script](docs/demo/mcp-cancel-order.md) and the E10 runner configuration do not give access today. [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md) still describes the server before this change: it says there is no OAuth for MCP clients, which contradicts the 401. This is being fixed in a separate change, in progress: Claude Code will sign in through OAuth with a pre-registered public client.
+- The MCP server requires a token from Identity.API. Claude Code signs in with a pre-registered development client (`claude-code`, authorization code with PKCE; Identity has no Dynamic Client Registration), and the MCP port has no TLS. The sign-in was tested with an in-process code and PKCE flow, not yet with an interactive Claude Code login. Identity drops the RFC 8707 `resource` parameter for this one client and URL, because Duende rejects it; see [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md). The [demo script](docs/demo/mcp-cancel-order.md) and E10 were run before the server required tokens.
 - `tests/eShop.Mcp.FunctionalTests` is in `eShop.slnx` but not in `eShop.Web.slnf`, so the "all tests" command and the upstream CI workflow skip it.
 
 ### Upstream artifacts that look like mistakes
