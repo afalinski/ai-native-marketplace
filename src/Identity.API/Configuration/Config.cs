@@ -5,6 +5,8 @@
         // RFC 8693 token exchange grant type, shared with the exchange validator.
         public const string TokenExchangeGrantType = "urn:ietf:params:oauth:grant-type:token-exchange";
 
+        public const string ClaudeCodeClientId = "claude-code";
+
         // ApiResources define the apis in your system
         public static IEnumerable<ApiResource> GetApis()
         {
@@ -259,6 +261,33 @@
                         IdentityServerConstants.StandardScopes.Profile,
                         "assistant"
                     }
+                });
+            }
+
+            // Claude Code (MCP client): pre-registered public client, code flow with PKCE, because Identity has no
+            // Dynamic Client Registration. Only registered when the flag is set; the AppHost sets it in run mode.
+            if (bool.TryParse(configuration["ClaudeCodeClient"], out var claudeCode) && claudeCode)
+            {
+                clients.Add(new Client
+                {
+                    ClientId = ClaudeCodeClientId,
+                    ClientName = "Claude Code",
+                    AllowedGrantTypes = GrantTypes.Code,
+                    RequireClientSecret = false,
+                    RequirePkce = true,
+                    RequireConsent = false,
+                    // Must match "callbackPort" in .mcp.json.
+                    RedirectUris = { "http://localhost:8765/callback" },
+                    AllowedScopes =
+                    {
+                        IdentityServerConstants.StandardScopes.OpenId,
+                        IdentityServerConstants.StandardScopes.Profile,
+                        "eshop-mcp"
+                    },
+                    // Claude Code adds offline_access to its scopes. A public client gets a new refresh token on each use.
+                    AllowOfflineAccess = true,
+                    RefreshTokenUsage = TokenUsage.OneTimeOnly,
+                    AccessTokenLifetime = 600
                 });
             }
 

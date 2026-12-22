@@ -2,7 +2,12 @@
   "mcpServers": {
     "eshop": {
       "type": "http",
-      "url": "http://localhost:5230/mcp"
+      "url": "http://localhost:5230/mcp",
+      "oauth": {
+        "clientId": "claude-code",
+        "callbackPort": 8765,
+        "scopes": "eshop-mcp"
+      }
     }
   }
 }

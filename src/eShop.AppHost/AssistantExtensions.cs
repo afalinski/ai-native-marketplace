@@ -62,4 +62,22 @@ public static class AssistantExtensions
 
         return (assistant, ui);
     }
+
+    /// <summary>
+    /// Registers Claude Code in Identity, so that it can sign in to the MCP server. Run mode only.
+    /// </summary>
+    public static void AddClaudeCodeClient(
+        this IDistributedApplicationBuilder builder,
+        IResourceBuilder<DotnetProjectResource> identityApi,
+        IResourceBuilder<DotnetProjectResource> mcp)
+    {
+        if (!builder.ExecutionContext.IsRunMode)
+        {
+            return;
+        }
+
+        identityApi.WithEnvironment("ClaudeCodeClient", "true")
+            // Claude Code sends this URL as the "resource" parameter. It is the URL in .mcp.json.
+            .WithEnvironment("McpResourceUrl", ReferenceExpression.Create($"{mcp.GetEndpoint("http")}/mcp"));
+    }
 }

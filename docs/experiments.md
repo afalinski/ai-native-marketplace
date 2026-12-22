@@ -94,6 +94,8 @@ Format: **Hypothesis → What I did → Result (numbers) → Conclusion / next s
 
 ## E10. Custom eShop MCP vs generic Postgres MCP vs no MCP (2026-11-13)
 
+> **Note (2026-12-22).** E10 was run before the MCP server required tokens (stage 3b). To run it again, sign in first: see [Connect Claude Code](../src/eShop.Mcp/README.md#connect-claude-code) (user `support`). `eval/mcp/config/m2.json` now has the same `oauth` block as `.mcp.json`. Not checked: whether the headless runner reuses the stored sign-in.
+
 Hypothesis (written before the pilot ran, and before the domain tools were designed, see the spec section 7):
 - M2 (our eShop.Mcp) is more accurate on questions that need several steps, and it uses fewer tokens.
 - M1 (generic Postgres MCP Pro) does better on questions that no domain tool covers.

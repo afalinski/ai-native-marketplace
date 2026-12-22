@@ -93,6 +93,21 @@ public class AssistantExtensionsTests
         Assert.AreSame(parameter, env["Assistant__AnthropicApiKey"]);
     }
 
+    [TestMethod]
+    public async Task AddClaudeCodeClient_RunMode_SetsIdentityFlagAndResourceUrl()
+    {
+        var (builder, identity, identityAnnotations, _, _) = AddAssistant();
+        var mcp = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "eshop-mcp"));
+
+        builder.AddClaudeCodeClient(identity, mcp);
+
+        var env = await GetEnvironment(builder, identity.Resource, identityAnnotations);
+        Assert.AreEqual("true", env["ClaudeCodeClient"]);
+        var url = Assert.IsInstanceOfType<ReferenceExpression>(env["McpResourceUrl"]);
+        Assert.AreEqual("{0}/mcp", url.Format);
+        AssertEndpoint(url.ValueProviders.Single(), "eshop-mcp");
+    }
+
     private static (
         IDistributedApplicationBuilder Builder,
         IResourceBuilder<DotnetProjectResource> Identity,
