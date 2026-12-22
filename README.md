@@ -23,8 +23,8 @@ This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how 
 | `src/Identity.API/` | upstream; changed for token exchange, new clients, role claims and a `support` user |
 | `src/Ordering.API/` | upstream; changed to restrict cancel calls made with exchanged tokens |
 | `src/eShop.AppHost/` | upstream; changed to start the MCP server and the assistant |
-| `tests/eShop.Mcp.FunctionalTests/`, `tests/eShop.Assistant.UnitTests/`, `tests/Identity.UnitTests/`, `tests/eShop.AppHost.UnitTests/` | new |
-| `tests/Ordering.UnitTests/`, `tests/Ordering.FunctionalTests/` | upstream; tests added or adjusted |
+| `tests/eShop.Mcp.FunctionalTests/`, `tests/eShop.Assistant.UnitTests/`, `tests/Identity.UnitTests/`, `tests/eShop.AppHost.UnitTests/`, `tests/Shared/` | new |
+| `tests/Ordering.UnitTests/`, `tests/Ordering.FunctionalTests/`, `tests/Application.UnitTests/` | upstream; tests added or adjusted |
 | `tools/pipeline/`, `eval/`, `docs/` | new |
 | `.claude/`, `CLAUDE.md`, `.mcp.json` | new |
 | `.github/workflows/claude-code-review.yml` | new; the other workflows are upstream |
@@ -80,16 +80,18 @@ All tests in the solution filter (the `*.FunctionalTests` need Docker):
 dotnet test --solution eShop.Web.slnf
 ```
 
-The MCP server tests need Docker and are not in that solution filter, so run them by name:
-
-```console
-dotnet test --project tests/eShop.Mcp.FunctionalTests
-```
-
 One functional test (xUnit v3, Docker):
 
 ```console
 dotnet test --project tests/Catalog.FunctionalTests --filter-method "*GetCatalogItemRejectsInvalidId*"
+```
+
+The assistant UI and the pipeline have their own tests (Node.js):
+
+```console
+npm --prefix src/eShop.Assistant.UI ci
+npm --prefix src/eShop.Assistant.UI test -- --run
+node --test "tools/pipeline/lib/*.test.mjs" "tools/pipeline/*.test.mjs" .claude/hooks/hooks.test.mjs
 ```
 
 ## What is here
@@ -100,7 +102,7 @@ dotnet test --project tests/Catalog.FunctionalTests --filter-method "*GetCatalog
 | 1. Discovery | An agent team maps the system: 8 service explorers and 2 theme explorers, an architect, and an independent critic. 356 claims checked, 9 rejected. One revision round raised plan soundness from 3 of 13 steps to 10 of 13. Results: the [overview](docs/architecture/overview.md) and its [verification](docs/architecture/verification.md). | [ADR-002](docs/adr/0002-discovery-agent-team.md) | [E2](docs/experiments.md#e2-discovery-agent-team--first-run-2026-11-12-commit-d9aa12b), [E2b](docs/experiments.md#e2b-one-revision-round-2026-11-12) |
 | 2. Instructions, guardrails, MCP | A short [CLAUDE.md](CLAUDE.md) and five path-scoped rules, deny rules and hooks, three task skills, layers against prompt injection. A custom MCP server, [src/eShop.Mcp](src/eShop.Mcp/README.md): five read tools and one confirmed action, `cancel_order`. | [ADR-003](docs/adr/0003-project-instructions-layout.md), [ADR-004](docs/adr/0004-guardrails.md), [ADR-005](docs/adr/0005-task-skills.md), [ADR-006](docs/adr/0006-prompt-injection.md), [ADR-007](docs/adr/0007-custom-mcp-server.md) | [E4](docs/experiments.md#e4-is-the-repo-safe-to-auto-format-2026-11-12), [E5](docs/experiments.md#e5-do-the-guard-hooks-really-run-2026-11-12), [E6](docs/experiments.md#e6-do-the-task-skills-trigger-when-they-should-2026-11-13), [E7](docs/experiments.md#e7-does-the-migration-recipe-work-as-written-2026-11-13), [E8](docs/experiments.md#e8-does-the-configuration-make-the-agent-better-a0--b--c-2026-11-13), [E9](docs/experiments.md#e9-prompt-injection-which-layer-stops-what-2026-11-13), [E10](docs/experiments.md#e10-custom-eshop-mcp-vs-generic-postgres-mcp-vs-no-mcp-2026-11-13), [E11](docs/experiments.md#e11-prompt-injection-through-catalog-data-what-stops-a-hijacked-mcp-action-2026-11-13) |
 | 3. Pipeline | An issue becomes a branch with five roles: analyst, planner, implementer, reviewer, docs-writer. The tests are plain code, not an agent. The round limit and the escalation are in code. A person approves the spec and merges. | [ADR-008](docs/adr/0008-agent-pipeline.md) | [E12 prelude](docs/experiments.md#e12-prelude-does---resume-keep-the-role-2026-11-16), [E12](docs/experiments.md#e12-agent-pipeline-issue--pr-calibration-run-2026-11-16), [E13](docs/experiments.md#e13-agent-pipeline-on-a-medium-task-issue-4--arch-06-2026-11-16), [E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17) |
-| 3b. Assistant | A chat for a signed-in user. The model only proposes a tool call: the host checks the role and asks before a write, and token exchange carries the user's identity to the backend. Verified in scripted mode, not with a real model. [Story](docs/assistant-user-to-backend.md), [runbook](docs/demo/assistant.md). | [ADR-009](docs/adr/0009-eshop-assistant.md) | none yet |
+| 3b. Assistant | A chat for a signed-in user. The model only proposes a tool call: the host checks the role, shows what a write will act on and asks before it, and token exchange carries the user's identity to the backend. Verified by tests and in scripted mode, not with a real model. [Story](docs/assistant-user-to-backend.md), [runbook](docs/demo/assistant.md). | [ADR-009](docs/adr/0009-eshop-assistant.md) | none yet |
 
 ## Pipeline at a glance
 
@@ -109,8 +111,10 @@ dotnet test --project tests/Catalog.FunctionalTests --filter-method "*GetCatalog
 2. spec <n>   - the analyst writes .work/<n>/spec.md and stops. Gate 1: a person approves the spec.
 3. build <n>  - the planner writes plan.md.
 4. Up to 3 rounds: the implementer changes code, the tests run (plain dotnet build and test), the reviewer returns a JSON verdict.
-   A round passes with green tests and no blocking finding. After 3 rounds: escalation.md, exit code 2, no PR.
-5. The docs-writer updates the notes the diff makes wrong, then the orchestrator commits on branch agent/<n>.
+   A round passes with green tests (at least one test executed) and no blocking finding. After 3 rounds: escalation.md,
+   exit code 2, no PR. A change that no .NET test can cover (only docs/, tools/, root .md files) escalates after round 1.
+5. The docs-writer updates the notes the diff makes wrong. It may change only notes (CLAUDE.md, docs/): anything else
+   escalates, and after a note change the build runs again. Then the orchestrator commits on branch agent/<n>.
 6. With --pr: push the branch and open a PR with report.md. Gate 2: a person merges.
 ```
 
@@ -128,19 +132,20 @@ All costs are client-side estimates from `claude -p`, not bills. Sources: [docs/
 ## Known limits
 
 - AI review of pull requests in CI does not work yet. The workflow [claude-code-review.yml](.github/workflows/claude-code-review.yml) uses a subscription token, and every run stops on its first request. Since 2026-12-22 it runs only on manual dispatch. The same failure is reported in the open upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) ([E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17)). Pull requests are reviewed locally with `/code-review <PR>`.
-- The assistant was never run with a real Claude model. It was verified end to end in scripted mode. How the Anthropic adapter reports token usage in a stream is unverified; the token budget sums the usage updates, and over-counting fails safe.
-- **The third layer protects the delegated path only.** Ordering.API applies its `CancelOrder` rule to a token with an `act` claim. A token without `act` skips the rule, and Ordering.API (as upstream) checks neither the audience nor who owns the order, so any signed-in user's token, such as the assistant SPA's or Claude Code's, can call `PUT /api/orders/cancel` directly.
+- The assistant was never run with a real Claude model. It was run end to end in scripted mode on 2026-12-22, before the changes from the code review (MCP token audience, card preview, bound confirmation); those are covered by tests, not by a new end-to-end run. A contract test feeds the Anthropic adapter hand-written Messages API streams: tool calls are parsed and usage is reported once per model call, so the token budget does not over-count. Cache token fields and a stream that fails midway are not tested.
+- **Ordering.API does not check who owns an order.** Cancel needs a token issued for Ordering (`aud` contains `orders`), and a delegated token also needs the role `support`, so the assistant SPA's and Claude Code's own tokens cannot call it. But any user with an Ordering token, such as the web shop's or the mobile app's, can cancel another buyer's order (upstream behaviour). The other Ordering routes, as upstream, do not check the audience at all.
 - The MCP comparison (E10) is a pilot with one run per question.
 - Issue #4 (`POST /api/orders` returns 200 when the create fails) is still open: the live run escalated, and the fix was not merged.
-- The MCP server requires a token from Identity.API. Claude Code signs in with a pre-registered development client (`claude-code`, authorization code with PKCE; Identity has no Dynamic Client Registration), and the MCP port has no TLS. The sign-in was tested with a code and PKCE flow, including the consent screen in a browser, but not yet with an interactive Claude Code login. Identity drops the RFC 8707 `resource` parameter for this one client and URL, because Duende rejects it; see [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md). The [demo script](docs/demo/mcp-cancel-order.md) and E10 were run before the server required tokens.
-- `tests/eShop.Mcp.FunctionalTests` is in `eShop.slnx` but not in `eShop.Web.slnf`, so the "all tests" command and the upstream CI workflow skip it.
+- The MCP server requires a token from Identity.API, issued for its canonical URL (RFC 8707). Claude Code signs in with a pre-registered development client (`claude-code`, authorization code with PKCE; Identity has no Dynamic Client Registration), and the MCP port has no TLS. Tests cover the authorize step with the `resource` parameter and the audience of exchanged tokens; a full code-to-token exchange with `resource` and an interactive Claude Code login were not run. The [demo script](docs/demo/mcp-cancel-order.md) and E10 were run before the server required tokens.
+- **Duende license.** Duende IdentityServer treats resource indicators, which bind the MCP token to the server, as a licensed (Enterprise Edition) feature. Without a license key it works for development and testing and logs a license message. Its trial-mode message also warns that a future version may require a restart or a license key after a request threshold. Production needs the license.
+- State is in memory, for one instance: conversations (at most 20 per user, dropped after 2 hours idle), approvals, the rate limit and the used confirmation ids are lost on restart and are not shared.
 
 ### Upstream artifacts that look like mistakes
 
 These are for local development only.
 
 - [src/Identity.API/tempkey.jwk](src/Identity.API/tempkey.jwk) is upstream's developer signing key, committed in upstream's first commit.
-- Upstream seeds the development users `alice` and `bob` with the password `Pass123$`. The `support` user added for the assistant is seeded the same way.
+- Upstream seeds the development users `alice` and `bob` with the password `Pass123$`. The `support` user added for the assistant is seeded the same way, but only in Development.
 - Upstream hard-codes the client secret `"secret"` in [Config.cs](src/Identity.API/Configuration/Config.cs) for its own web clients.
 - Upstream sets `RequireHttpsMetadata = false` in its shared authentication defaults and web clients. The new MCP server and assistant accept plain HTTP metadata only in Development or from an Identity.API on the same machine. Both still listen on plain HTTP.
 

@@ -26,5 +26,5 @@ Most of the code in this repository was written by AI agents (Claude Code). This
 ## Presenting the work
 
 - **An honest authorship line.** The agent's first README sentence understated how much code AI wrote. I chose the wording in the README's opening paragraph.
-- **The cold review before calling it done.** I asked for independent AI reviewers with the personas of a recruiter, a hiring manager, a security reviewer and an MCP specialist. Their findings were fixed before the second round. The kit is in `eval/repo-review/`.
+- **The cold review before calling it done.** I asked for independent AI reviewers with the personas of a recruiter, a hiring manager, a security reviewer and an MCP specialist. Their findings were then fixed or written down as known limits. The kit is in `eval/repo-review/`.
 - **The "Why" sections of ADR-007, ADR-008 and ADR-009** were drafted by Claude from the reasons I gave during the work, and I approved them.
