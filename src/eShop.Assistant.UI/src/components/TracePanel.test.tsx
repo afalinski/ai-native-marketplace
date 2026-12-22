@@ -118,3 +118,50 @@ describe('TracePanel results', () => {
     expect(container.textContent).toContain('failed: <img')
   })
 })
+
+describe('TracePanel tool results from MCP', () => {
+  afterEach(cleanup)
+
+  const shown = (text: string) => {
+    const { container } = render(
+      <TracePanel trace={[entry([{ ok: false, text }], { decision: 'allowed' })]} busy={false} />,
+    )
+    const pre = container.querySelector('.result > pre')!
+    return { text: pre.textContent, plain: pre.classList.contains('plain') }
+  }
+
+  const block = (text: string) => ({ type: 'text', text })
+
+  it.each([
+    [{ content: [block('Order 9002 was not found.')], isError: true }, 'Order 9002 was not found.', true],
+    [{ content: [block('{"id":1}')], isError: false }, '{\n  "id": 1\n}', false],
+    [{ content: [block('one'), block('two')] }, 'one\ntwo', true],
+  ])('unwraps a CallToolResult: %j', (value, text, plain) => {
+    expect(shown(JSON.stringify(value))).toEqual({ text, plain })
+  })
+
+  it.each([
+    { content: 'a page', title: 'x' },
+    { content: [{ type: 'image', data: 'x' }], isError: true },
+    { content: [block('a')], total: 1 },
+  ])('leaves other JSON with a content field as it was: %j', (value) => {
+    expect(shown(JSON.stringify(value))).toEqual({ text: JSON.stringify(value, null, 2), plain: false })
+  })
+
+  const cut = (value: unknown, drop: number) => `${JSON.stringify(value).slice(0, -drop)}…[truncated]`
+
+  it('shows the readable part of a truncated envelope', () => {
+    const text = cut({ $type: 'text', text: '{"orders":[{"id":9002}]}' }, 8)
+
+    expect(shown(text)).toEqual({ text: '{"orders":[{"id":9…[truncated]', plain: true })
+  })
+
+  it('copes with a cut inside an escape', () => {
+    expect(shown('{"$type":"text","text":"say \\u00…[truncated]')).toEqual({ text: 'say …[truncated]', plain: true })
+    expect(shown('{"content":[{"type":"text","text":"a\\…[truncated]')).toEqual({ text: 'a…[truncated]', plain: true })
+  })
+
+  it('shows any other truncated result as text', () => {
+    expect(shown('[{"id":1},{"id"…[truncated]')).toEqual({ text: '[{"id":1},{"id"…[truncated]', plain: true })
+  })
+})

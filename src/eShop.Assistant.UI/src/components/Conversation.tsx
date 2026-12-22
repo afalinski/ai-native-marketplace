@@ -54,6 +54,18 @@ export function Conversation({ state, empty, onAnswer, onOpenActivity }: Props) 
     else setUnseen(true)
   }, [count, messages, trace, confirmations])
 
+  // A growing composer or a smaller window shortens the view: keep the end of the conversation in it.
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return
+
+    const element = scroller.current!
+    const observer = new ResizeObserver(() => {
+      if (follow.current && shownCount.current > 0) element.scrollTop = element.scrollHeight
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   const onScroll = () => {
     const { scrollTop, scrollHeight, clientHeight } = scroller.current!
     follow.current = scrollHeight - scrollTop - clientHeight < nearBottom

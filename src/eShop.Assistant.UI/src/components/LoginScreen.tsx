@@ -11,7 +11,7 @@ export function LoginScreen({ signingIn, onSignIn }: Props) {
     <main className="login">
       <div className="login-card">
         <LogoIcon />
-        <h1>eShop Assistant</h1>
+        <h1>AI-native Marketplace</h1>
         <p>Ask about orders, buyers and the catalog. Every change waits for your confirmation.</p>
         {signingIn ? (
           <p className="login-progress" role="status">

@@ -22,30 +22,61 @@ function parse(text: string): unknown {
   }
 }
 
-const isTextBlock = (value: unknown): value is { $type: 'text'; text: string } =>
-  typeof value === 'object' &&
-  value !== null &&
-  '$type' in value &&
-  value.$type === 'text' &&
-  'text' in value &&
-  typeof value.text === 'string'
+/** The content blocks of a serialized MCP `CallToolResult`, `{"content":[…],"isError":true}`. */
+function callToolContent(value: unknown): unknown[] | undefined {
+  if (typeof value !== 'object' || value === null || !('content' in value)) return undefined
+
+  const { content } = value
+  const shaped = Object.keys(value).length === 1 || ('isError' in value && typeof value.isError === 'boolean')
+  return shaped && Array.isArray(content) ? content : undefined
+}
+
+/** The text of the envelope's blocks, or undefined when the value is not a text-only envelope. */
+function envelopeText(value: unknown): string | undefined {
+  const content = callToolContent(value)
+  // Inside `content` the blocks are tagged `type`; on their own, `$type`.
+  const blocks: unknown[] = content ?? (Array.isArray(value) ? value : [value])
+  const tag = content ? 'type' : '$type'
+  const texts = blocks.map((block) => {
+    if (typeof block !== 'object' || block === null) return undefined
+    const { [tag]: kind, text } = block as Record<string, unknown>
+    return kind === 'text' && typeof text === 'string' ? text : undefined
+  })
+  return texts.length > 0 && texts.every((t) => t !== undefined) ? texts.join('\n') : undefined
+}
+
+const truncated = '…[truncated]'
+
+/** What is left of a text envelope that the host cut: the start of its first text. */
+function cutText(text: string): string {
+  const body = /^(?:\{"content":\[)?\{"\$?type":"text","text":"((?:[^"\\]|\\.)*)/.exec(text.slice(0, -truncated.length))?.[1]
+  if (body === undefined) return text
+
+  // The cut can fall inside a \uXXXX escape.
+  const inner = parse(`"${body.replace(/\\u[0-9a-fA-F]{0,3}$/, '')}"`)
+  return typeof inner === 'string' ? inner + truncated : text
+}
 
 /**
- * MCP results arrive as serialized content blocks: `{"$type":"text","text":"…"}`, or an array of them.
- * Returns what to show; `plain` is prose taken out of such an envelope, `raw` the envelope itself.
+ * MCP results arrive serialized: a `{"$type":"text","text":"…"}` block, an array of them, or a `CallToolResult`.
+ * Returns what to show; `plain` is prose rather than code, `raw` what it was taken out of.
  */
 function readable(text: string): { shown: string; plain: boolean; raw?: string } {
+  // A truncated result is no longer valid JSON.
+  if (text.endsWith(truncated)) {
+    const shown = cutText(text)
+    return { shown, plain: true, raw: shown === text ? undefined : text }
+  }
+
   let value = parse(text)
-  const blocks = Array.isArray(value) ? value : [value]
-  const unwrapped = blocks.length > 0 && blocks.every(isTextBlock)
-  const inner = unwrapped ? blocks.map((block) => block.text).join('\n') : text
-  if (unwrapped) value = parse(inner)
+  const inner = envelopeText(value)
+  if (inner !== undefined) value = parse(inner)
 
   const json = typeof value === 'object' && value !== null
   return {
-    shown: json ? JSON.stringify(value, null, 2) : inner,
-    plain: unwrapped && !json,
-    raw: unwrapped ? text : undefined,
+    shown: json ? JSON.stringify(value, null, 2) : (inner ?? text),
+    plain: inner !== undefined && !json,
+    raw: inner === undefined ? undefined : text,
   }
 }
 

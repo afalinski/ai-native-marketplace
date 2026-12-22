@@ -15,20 +15,20 @@ export function AppHeader({ info, activityOpen, onToggleActivity, onSignOut }: P
     <header className="app-header">
       <div className="brand">
         <LogoIcon />
-        <h1>eShop Assistant</h1>
+        <h1>AI-native Marketplace</h1>
       </div>
       {info && <ModeBadge info={info} />}
       <div className="header-actions">
         <button
           type="button"
-          className="button button-ghost"
+          className="button button-neutral button-toggle"
           aria-label="Show activity"
           aria-pressed={activityOpen}
           title="Show activity"
           onClick={onToggleActivity}
         >
           <ActivityIcon />
-          <span className="wide-only">Show activity</span>
+          <span className="toggle-label">Show activity</span>
         </button>
         {info && (
           <span className="user-chip" title="Your role">

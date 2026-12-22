@@ -65,7 +65,9 @@ describe('Chat view', () => {
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+    sessionStorage.clear()
   })
+
 
   it.each([
     ['support', true],
@@ -252,12 +254,52 @@ describe('Chat view', () => {
     expect(scroller.scrollTop).toBe(100)
   })
 
-  it('opens the activity by default on a wide screen only', () => {
-    screenWidth(1440)
+  it('shows the brand in the header', () => {
     host()
     renderChat()
 
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('AI-native Marketplace')
+  })
+
+  it.each([375, 1024, 1440])('keeps the activity closed by default at %i px', (width) => {
+    screenWidth(width)
+    host()
+    renderChat()
+
+    expect(screen.queryByRole('complementary', { name: 'Activity' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Activity' })).toBeNull()
+  })
+
+  it('remembers that the activity was opened or closed', () => {
+    host()
+    renderChat()
+    fireEvent.click(screen.getByRole('button', { name: 'Show activity' }))
+    cleanup()
+
+    renderChat()
+    fireEvent.click(screen.getByRole('button', { name: 'Close activity' }))
+    cleanup()
+
+    renderChat()
+    expect(screen.queryByRole('complementary', { name: 'Activity' })).toBeNull()
+  })
+
+  it('starts closed when the storage is not available', () => {
+    const storage = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    host()
+    renderChat()
+    expect(screen.queryByRole('complementary', { name: 'Activity' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show activity' }))
+
     expect(screen.getByRole('complementary', { name: 'Activity' })).toBeTruthy()
+    expect(storage).toHaveBeenCalled()
+    vi.restoreAllMocks()
   })
 
   it('traps the focus in the narrow drawer and closes it on Escape', () => {

@@ -1,6 +1,8 @@
 /* Shell */
 .shell {
   display: grid;
+  /* A wide child scrolls or wraps inside itself; it must not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
@@ -38,9 +40,22 @@
   min-height: 0;
 }
 
+/* Messages fade out above the composer instead of being cut off hard. */
+.conversation::after {
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  left: 0;
+  height: 24px;
+  background: linear-gradient(transparent, var(--bg));
+  content: '';
+  pointer-events: none;
+}
+
 .scroller {
   height: 100%;
-  overflow-y: auto;
+  overflow: hidden auto;
+  scroll-padding-bottom: 32px;
 }
 
 .column {
@@ -49,7 +64,8 @@
   max-width: 792px;
   min-height: 100%;
   margin: 0 auto;
-  padding: 24px 16px 16px;
+  /* The bottom clears the fade. */
+  padding: 24px 16px 32px;
 }
 
 .timeline > li {
@@ -196,6 +212,12 @@
   transition: border-color 0.15s;
 }
 
+.chip span,
+.confirm-summary span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .chip:hover {
   border-color: var(--accent);
   color: var(--text);
@@ -271,6 +293,7 @@
 
 .new-messages {
   position: absolute;
+  z-index: 1;
   bottom: 8px;
   left: 50%;
   display: inline-flex;
@@ -356,7 +379,7 @@
   width: 100%;
   max-width: 792px;
   margin: 0 auto;
-  padding: 4px 16px 10px;
+  padding: 4px 16px calc(20px + env(safe-area-inset-bottom));
 }
 
 .composer-box {

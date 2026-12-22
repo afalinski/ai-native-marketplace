@@ -12,6 +12,7 @@
 }
 
 .confirm h2 {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -37,6 +38,7 @@
 .confirm dt {
   color: var(--text-muted);
   text-transform: capitalize;
+  overflow-wrap: anywhere;
 }
 
 .confirm dd {

@@ -13,6 +13,17 @@ import './chat.css'
 // One conversation per page session.
 const conversationId = crypto.randomUUID()
 
+const activityKey = 'activity-panel'
+
+// Closed unless the user opened it before. Storage can be blocked, and then it starts closed.
+const storedActivityOpen = () => {
+  try {
+    return sessionStorage.getItem(activityKey) === 'open'
+  } catch {
+    return false
+  }
+}
+
 interface Props {
   token: string
   onUnauthorized: () => void
@@ -23,7 +34,7 @@ export function Chat({ token, onUnauthorized, onSignOut }: Props) {
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
   const [info, setInfo] = useState<Info | null>(null)
   const [infoError, setInfoError] = useState<string | null>(null)
-  const [activityOpen, setActivityOpen] = useState(() => matchesMedia('(min-width: 1280px)'))
+  const [activityOpen, setActivityOpen] = useState(storedActivityOpen)
   const [selected, setSelected] = useState<number | null>(null)
   const narrow = useMediaQuery('(max-width: 899px)')
   const stream = useRef<AbortController | null>(null)
@@ -95,14 +106,24 @@ export function Chat({ token, onUnauthorized, onSignOut }: Props) {
     }
   }
 
+  // The user's own choice is remembered; closing the drawer for a confirmation card is not one.
+  const chooseActivity = (open: boolean) => {
+    setActivityOpen(open)
+    try {
+      sessionStorage.setItem(activityKey, open ? 'open' : 'closed')
+    } catch {
+      // Not remembered, that is all.
+    }
+  }
+
   const toggleActivity = () => {
     setSelected(null)
-    setActivityOpen((open) => !open)
+    chooseActivity(!activityOpen)
   }
 
   const openActivity = (index: number) => {
     setSelected(index)
-    setActivityOpen(true)
+    chooseActivity(true)
   }
 
   return (
@@ -139,13 +160,13 @@ export function Chat({ token, onUnauthorized, onSignOut }: Props) {
         </main>
         {activityOpen && (
           <>
-            {narrow && <div className="backdrop" onClick={() => setActivityOpen(false)} />}
+            {narrow && <div className="backdrop" onClick={() => chooseActivity(false)} />}
             <TracePanel
               trace={state.trace}
               busy={state.busy}
               selected={selected}
               drawer={narrow}
-              onClose={() => setActivityOpen(false)}
+              onClose={() => chooseActivity(false)}
             />
           </>
         )}
