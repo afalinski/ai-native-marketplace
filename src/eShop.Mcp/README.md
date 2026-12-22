@@ -81,7 +81,7 @@ The server requires a token, and Identity.API has no Dynamic Client Registration
 | `support` | `Pass123$` | all tools |
 | `alice` | `Pass123$` | `search_catalog` only |
 
-The resources and prompts need a token, but no role.
+Identity.API seeds the `support` user only when it runs in the Development environment, as it does under the AppHost. The resources and prompts need a token, but no role.
 
 The access token lives 10 minutes, and Claude Code renews it with a refresh token for at most 8 hours; after that you sign in again. Identity.API keeps refresh tokens in memory, so after a restart of the AppHost you may have to sign in again. To change the user, clear the authentication in `/mcp` and sign out on `https://localhost:5243`, otherwise the browser session signs in the same user.
 

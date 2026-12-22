@@ -1,7 +1,7 @@
 ﻿
 namespace eShop.Identity.API;
 
-public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager) : IDbSeeder<ApplicationDbContext>
+public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, IHostEnvironment environment) : IDbSeeder<ApplicationDbContext>
 {
     public async Task SeedAsync(ApplicationDbContext context)
     {
@@ -95,6 +95,15 @@ public class UsersSeed(ILogger<UsersSeed> logger, UserManager<ApplicationUser> u
             }
         }
 
+        // The support user can cancel orders and its password is public, so it exists on developer machines only.
+        if (environment.IsDevelopment())
+        {
+            await SeedSupportAsync();
+        }
+    }
+
+    private async Task SeedSupportAsync()
+    {
         if (!await roleManager.RoleExistsAsync(Config.SupportRole))
         {
             var roleResult = await roleManager.CreateAsync(new IdentityRole(Config.SupportRole));
