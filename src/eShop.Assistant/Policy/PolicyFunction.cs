@@ -20,13 +20,15 @@ public sealed class PolicyFunction(
     IApprovalGate gate,
     IChatEventSink sink,
     ILogger logger,
-    int maxResultChars) : DelegatingAIFunction(inner)
+    int maxResultChars,
+    DestructivePreviews? previews = null) : DelegatingAIFunction(inner)
 {
     private const string TruncatedMarker = "…[truncated]";
 
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
     {
-        var id = FunctionInvokingChatClient.CurrentContext?.CallContent.CallId ?? Guid.NewGuid().ToString();
+        var record = arguments.Context?.TryGetValue(typeof(CallRecord), out var value) == true ? value as CallRecord : null;
+        var id = record?.Id ?? FunctionInvokingChatClient.CurrentContext?.CallContent.CallId ?? Guid.NewGuid().ToString();
         var args = arguments.ToDictionary(a => a.Key, a => a.Value);
         var decision = policy.Check(context.Role, Name);
 
@@ -43,7 +45,9 @@ public sealed class PolicyFunction(
 
         if (decision == PolicyDecision.NeedsApproval)
         {
-            var approved = await gate.RequestAsync(context, id, Name, args, sink, cancellationToken);
+            // Read before the card is made, so that the time to answer does not include the read.
+            var preview = previews is null ? null : await previews.FetchAsync(Name, args, id, sink, cancellationToken);
+            var approved = await gate.RequestAsync(context, id, Name, args, preview, sink, cancellationToken);
             if (!approved)
             {
                 return await DenyAsync(id, args, DenialLayers.Approval, $"denied: {Name} was not approved", cancellationToken);
@@ -69,6 +73,12 @@ public sealed class PolicyFunction(
             var result = await base.InvokeCoreAsync(arguments, cancellationToken);
             // McpClientTool does not throw when the server reports a failure; it returns the result with isError set.
             ok = !IsErrorResult(result);
+            if (record is not null)
+            {
+                record.Ok = ok;
+                record.Result = result;
+            }
+
             text = Truncate(result switch
             {
                 null => string.Empty,

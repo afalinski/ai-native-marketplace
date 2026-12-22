@@ -44,7 +44,7 @@ public class PolicyFunctionTests
     private sealed class ApprovingGate : IApprovalGate
     {
         public Task<bool> RequestAsync(PolicyCallContext context, string toolCallId, string tool,
-            IReadOnlyDictionary<string, object?> args, IChatEventSink sink, CancellationToken ct) => Task.FromResult(true);
+            IReadOnlyDictionary<string, object?> args, ApprovalPreview? preview, IChatEventSink sink, CancellationToken ct) => Task.FromResult(true);
     }
 
     private static readonly PolicyCallContext Support = new("sub-1", "support", "conv-1");

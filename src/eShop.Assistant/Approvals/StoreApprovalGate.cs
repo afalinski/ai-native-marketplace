@@ -14,6 +14,7 @@ public sealed class StoreApprovalGate(ApprovalStore store, ILogger<StoreApproval
         string toolCallId,
         string tool,
         IReadOnlyDictionary<string, object?> args,
+        ApprovalPreview? preview,
         IChatEventSink sink,
         CancellationToken ct)
     {
@@ -22,7 +23,7 @@ public sealed class StoreApprovalGate(ApprovalStore store, ILogger<StoreApproval
             var approval = store.Create(context.Sub, context.ConversationId, toolCallId, tool, args);
             try
             {
-                await sink.WriteAsync(new ConfirmRequiredEvent(approval.Id, approval.Tool, approval.Args, approval.ExpiresAt), ct);
+                await sink.WriteAsync(new ConfirmRequiredEvent(approval.Id, approval.Tool, approval.Args, approval.ExpiresAt, preview), ct);
             }
             catch
             {

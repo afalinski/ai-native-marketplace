@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
-using Anthropic;
 using eShop.Assistant;
 using eShop.Assistant.Api;
 using eShop.Assistant.Approvals;
@@ -97,10 +96,8 @@ var assistant = builder.Configuration.GetSection(AssistantOptions.Section).Get<A
 if (!string.IsNullOrWhiteSpace(assistant.AnthropicApiKey))
 {
     builder.Services.AddSingleton(new AssistantMode("anthropic"));
-    var modelTimeout = TimeSpan.FromSeconds(assistant.ModelCallTimeoutSeconds);
-    var anthropic = new AnthropicClient { ApiKey = assistant.AnthropicApiKey, Timeout = modelTimeout };
-    builder.Services.AddSingleton<IChatClient>(sp => new TimeoutChatClient(
-        anthropic.AsIChatClient(assistant.Model), modelTimeout, sp.GetRequiredService<TimeProvider>()));
+    builder.Services.AddSingleton<IChatClient>(
+        sp => AnthropicModel.Create(assistant, sp.GetRequiredService<TimeProvider>()));
 }
 else if (builder.Environment.IsDevelopment())
 {

@@ -85,7 +85,7 @@ public class ChatServiceTests
     {
         var o = Options.Create(FullAllowlist);
         return new ChatService(client, new FakeTools(tools), new ToolPolicy(o), new SystemPromptBuilder(),
-            new ConversationStore(o), new DenyingApprovalGate(), o, logger);
+            new ConversationStore(o, TimeProvider.System), new DenyingApprovalGate(), o, logger);
     }
 
     private static List<string?> ToolResults(ScriptedChatClient client) =>
@@ -114,7 +114,7 @@ public class ChatServiceTests
     {
         var o = Options.Create(Opts);
         return new ChatService(client, tools, new ToolPolicy(o), new SystemPromptBuilder(),
-            new ConversationStore(o), new DenyingApprovalGate(), o, NullLogger<ChatService>.Instance);
+            new ConversationStore(o, TimeProvider.System), new DenyingApprovalGate(), o, NullLogger<ChatService>.Instance);
     }
 
     private static ChatService Create(IChatClient client, params AIFunction[] tools) => Create(client, new FakeTools(tools));
@@ -264,7 +264,7 @@ public class ChatServiceTests
     [TestMethod]
     public void ChatService_History_TrimNeverSplitsToolExchange()
     {
-        var store = new ConversationStore(Options.Create(Opts));
+        var store = new ConversationStore(Options.Create(Opts), TimeProvider.System);
         store.Append("alice", "c1",
         [
             new ChatMessage(ChatRole.User, "q"),
