@@ -266,6 +266,6 @@ Conclusion: when `--agent` is re-passed on `--resume`, the resumed session is of
   - **Every run after that failed** about 2 s after start: `is_error`, 1 turn, $0, no model usage. This held with a re-entered token and after Andrei bought extra Pro credits.
   - **The action hides the error text,** and a debug rerun does not show it either.
   - **The same signature is an open upstream issue,** [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614). It hits Pro, Max and Team accounts and shows as a 401 "OAuth access token is invalid" in CI, while the same account works locally. Several reporters moved to Console API keys.
-- Conclusion: the approach is documented but not reliable today. For a team, the Console API key (ADR-008 decision 2) stays the right choice. Andrei kept the workflow and secret, and reviews PRs locally with `/code-review <PR>` until #1614 is fixed or a Console key is funded. Lessons:
+- Conclusion: the approach is documented but not reliable today. For a team, the Console API key (ADR-008 decision 2) stays the right choice. Andrei kept the workflow and secret, and reviews PRs locally with `/code-review <PR>` until #1614 is fixed or a Console key is funded. On 2026-12-22 the pull request trigger was switched to manual dispatch, because a red check on every PR misleads readers. Lessons:
   - A workflow change must reach the default branch before it takes effect.
   - "Success" in the Actions UI can hide a skipped or failed review.
