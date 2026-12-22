@@ -1,3 +1,4 @@
+#nullable enable
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
@@ -471,8 +472,8 @@ public sealed class CancelOrderTests : IAsyncLifetime
         Assert.Equal(CancelQuestions.Facts(status), request.Meta?[CancelQuestions.MetaKey]?.ToJsonString());
 
     private async Task<McpClient> CreateClientAsync(
-        Func<ElicitRequestParams, ValueTask<ElicitResult>>? handler, ElicitationCapability elicitation = null,
-        DelegatingHandler wire = null)
+        Func<ElicitRequestParams, ValueTask<ElicitResult>>? handler, ElicitationCapability? elicitation = null,
+        DelegatingHandler? wire = null)
     {
         var options = new McpClientOptions();
         if (elicitation is not null)

@@ -1,3 +1,4 @@
+#nullable enable
 using System.Collections.Generic;
 using System.Net.Http;
 using eShop.Mcp.Ordering;
@@ -63,7 +64,7 @@ public sealed class McpServerFactory : WebApplicationFactory<Program>
     }
 
     public async Task<McpClient> CreateClientAsync(McpClientOptions? options = null, string? role = "support", string audience = TestTokens.ResourceUrl,
-        DelegatingHandler handler = null)
+        DelegatingHandler? handler = null)
     {
         var transportOptions = new HttpClientTransportOptions
         {
