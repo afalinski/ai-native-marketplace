@@ -47,4 +47,5 @@ Build the pipeline as code that calls `claude -p` with a role. Four decisions of
 - The pull request trigger of `.github/workflows/claude-code-review.yml` was replaced by manual dispatch, because every run fails on the upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) and a red check on every PR misleads readers. The review path stays the local `/code-review <PR>`.
 
 ## Why
-<!-- Andrei writes this section -->
+
+The limits have to hold no matter what the model says. A round cap written in a prompt is a wish, and a cap in code is a rule, so the orchestrator and the test run are plain code, and only the work that needs judgement goes to the roles. I kept two human gates, the spec and the merge, because those are the decisions I want to own: what we build and what ships. Everything between them should run without me, and when it can't, it should stop and tell me why instead of looping. I ran it locally on my Pro subscription first, because I didn't want to pay for API credits on top of it while the pipeline was still changing every day. The CI review then failed on an upstream bug, so it stays a manual tool until that is fixed. E13 was useful exactly because it escalated: the stop worked, and it showed the gap in the analyst's scope.

@@ -127,7 +127,6 @@ All costs are client-side estimates from `claude -p`, not bills. Sources: [docs/
 ## Known limits
 
 - AI review of pull requests in CI does not work yet. The workflow [claude-code-review.yml](.github/workflows/claude-code-review.yml) uses a subscription token, and every run stops on its first request. Since 2026-12-22 it runs only on manual dispatch. The same failure is reported in the open upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) ([E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17)). Pull requests are reviewed locally with `/code-review <PR>`.
-- The "Why" section of [ADR-007](docs/adr/0007-custom-mcp-server.md), [ADR-008](docs/adr/0008-agent-pipeline.md) and [ADR-009](docs/adr/0009-eshop-assistant.md) is for the owner to write. ADR-007 is still a draft.
 - The assistant was never run with a real Claude model. It was verified end to end in scripted mode. How the Anthropic adapter reports token usage in a stream is unverified; the token budget sums the usage updates, and over-counting fails safe.
 - The MCP comparison (E10) is a pilot with one run per question.
 - Issue #4 (`POST /api/orders` returns 200 when the create fails) is still open: the live run escalated, and the fix was not merged.

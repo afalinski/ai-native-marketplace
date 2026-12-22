@@ -73,4 +73,5 @@ Without a Claude key, and only in Development, the host runs scripted demo scrip
 - Not production: plain HTTP between local services, no vault, no refresh tokens, no UI end-to-end tests.
 
 ## Why
-<!-- Andrei writes this section -->
+
+The model should only propose. Every decision that matters stays in code I can test: which tools a role may see, when a person must confirm, and how much a turn may spend. A prompt injection then can't do more than the signed-in user could do by hand. I used token exchange on both hops instead of passing the user's token along, because the MCP spec says a server must not forward tokens it received, and because I want each service to know who the user is and that the call came through the assistant (`act`). The backend still checks the rights itself, so the host is not the only wall. Two users were enough to show the difference, one who can cancel and one who can't, without building per-customer data scoping. I wanted to run and show it locally without paying for an API key, so the scripted mode is a first-class path, not a test hack. The system prompt is in a file I can read and change, but I don't count on it for safety.

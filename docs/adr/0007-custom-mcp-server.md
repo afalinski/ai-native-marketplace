@@ -1,6 +1,6 @@
 # ADR-007: A custom MCP server for eShop
 
-- Status: Draft (the "Why" section is for the owner to write)
+- Status: Accepted (2026-12-22)
 - Date: 2026-11-13
 
 ## Context
@@ -54,5 +54,6 @@ Build level 3, in the order 1, 2, 3, and measure it against the generic server a
 - **Repo finding, not fixed here.** `CancelOrderCommandHandler` does not check that the order belongs to the caller. Any authenticated user can cancel any order.
 - Details: `src/eShop.Mcp/README.md`, `docs/experiments.md` (E10, E11), `docs/metrics.md`.
 
-## Why (owner)
-> TODO (owner): write in your own words why this decision is right. 3–5 sentences.
+## Why
+
+A generic "run SQL" server makes the model guess the schema and the business rules, and I wanted to see that cost in numbers on a real system, not on a toy. So the server lives inside eShop and knows what "stuck" means and when an order can be cancelled. Reads go to the database because Ordering has no list endpoint. The one write goes through Ordering.API, because the domain rules and events must run, and I don't want a second path that skips them. I picked the level with a real action on purpose: read-only tools are easy, and the interesting part is how a human stays in control of a change. E11 showed why the control can't be the model's own refusal: it was a good answer, but not a guarantee. So the confirmation is enforced by the server and checked by tests.
