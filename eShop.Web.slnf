@@ -20,6 +20,7 @@
       "src\\eShop.AppHost\\eShop.AppHost.csproj",
       "src\\eShop.ServiceDefaults\\eShop.ServiceDefaults.csproj",
       "src\\eShop.Assistant\\eShop.Assistant.csproj",
+      "src\\eShop.Mcp\\eShop.Mcp.csproj",
       "tests\\Basket.UnitTests\\Basket.UnitTests.csproj",
       "tests\\Basket.FunctionalTests\\Basket.FunctionalTests.csproj",
       "tests\\Application.UnitTests\\Application.UnitTests.csproj",
@@ -29,7 +30,8 @@
       "tests\\Identity.UnitTests\\Identity.UnitTests.csproj",
       "tests\\Webhooks.FunctionalTests\\Webhooks.FunctionalTests.csproj",
       "tests\\eShop.AppHost.UnitTests\\eShop.AppHost.UnitTests.csproj",
-      "tests\\eShop.Assistant.UnitTests\\eShop.Assistant.UnitTests.csproj"
+      "tests\\eShop.Assistant.UnitTests\\eShop.Assistant.UnitTests.csproj",
+      "tests\\eShop.Mcp.FunctionalTests\\eShop.Mcp.FunctionalTests.csproj"
     ]
   }
 }
