@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Duende.IdentityServer;
+using Duende.IdentityServer.Models;
 using eShop.Identity.API.Configuration;
 using eShop.Identity.API.Models;
 using eShop.Identity.API.Services;
@@ -26,6 +27,7 @@ public class McpResourceTests
 {
     private const string McpUrl = "http://localhost:5230/mcp";
     private const string Issuer = "https://identity.test";
+    private const string AudienceProbeClient = "audience-probe";
 
     public TestContext TestContext { get; set; } = null!;
 
@@ -76,6 +78,51 @@ public class McpResourceTests
         Assert.AreEqual("orders", Payload(ordersToken).GetProperty("aud").GetString());
     }
 
+    // The eShop host sends "resource" (RFC 8707) with the scope on the token exchange, as MCP clients must.
+    [TestMethod]
+    public async Task Exchange_WithTheMcpUrlAsResource_GivesThatAudience()
+    {
+        await using var app = await StartAsync();
+        var tools = app.Services.CreateScope().ServiceProvider.GetRequiredService<IIdentityServerTools>();
+        var userToken = await tools.IssueJwtAsync(300,
+        [
+            new Claim("sub", "user-1"),
+            new Claim("client_id", "eshop-assistant-ui"),
+            new Claim("aud", "assistant"),
+            new Claim("scope", "assistant"),
+        ]);
+
+        var mcpToken = await ExchangeAsync(app, "eshop-assistant", "assistant-secret", userToken, "eshop-mcp", McpUrl);
+
+        Assert.AreEqual(McpUrl, Payload(mcpToken).GetProperty("aud").GetString());
+    }
+
+    // Basket.API and Webhooks.API validate the audience, so a token for their scope must name them.
+    [TestMethod]
+    [DataRow("basket")]
+    [DataRow("webhooks")]
+    [DataRow("orders")]
+    public async Task ScopeTokens_CarryTheServiceAsAudience(string scope)
+    {
+        await using var app = await StartAsync();
+        using var http = new HttpClient();
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials",
+            ["client_id"] = AudienceProbeClient,
+            ["client_secret"] = "probe-secret",
+            ["scope"] = scope,
+        });
+
+        using var response = await http.PostAsync(app.Urls.First() + "/connect/token", content, TestContext.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.CancellationToken);
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, body);
+        var token = JsonDocument.Parse(body).RootElement.GetProperty("access_token").GetString()!;
+        Assert.IsTrue(Payload(token).TryGetProperty("aud", out var audience), "The token has no aud claim.");
+        Assert.AreEqual(scope, audience.GetString());
+    }
+
     private async Task<string> AuthorizeAsync(WebApplication app, string resource)
     {
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
@@ -98,18 +145,25 @@ public class McpResourceTests
         return response.Headers.Location!.ToString();
     }
 
-    private async Task<string> ExchangeAsync(WebApplication app, string clientId, string secret, string subjectToken, string scope)
+    private async Task<string> ExchangeAsync(WebApplication app, string clientId, string secret, string subjectToken, string scope,
+        string resource = null)
     {
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = Config.TokenExchangeGrantType,
+            ["subject_token"] = subjectToken,
+            ["subject_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
+            ["scope"] = scope,
+        };
+        if (resource is not null)
+        {
+            form["resource"] = resource;
+        }
+
         using var http = new HttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, app.Urls.First() + "/connect/token")
         {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["grant_type"] = Config.TokenExchangeGrantType,
-                ["subject_token"] = subjectToken,
-                ["subject_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
-                ["scope"] = scope,
-            }),
+            Content = new FormUrlEncodedContent(form),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
             Convert.ToBase64String(Encoding.UTF8.GetBytes($"{clientId}:{secret}")));
@@ -156,7 +210,13 @@ public class McpResourceTests
             .AddInMemoryIdentityResources(Config.GetResources())
             .AddInMemoryApiScopes(Config.GetApiScopes(builder.Configuration))
             .AddInMemoryApiResources(Config.GetApis(builder.Configuration))
-            .AddInMemoryClients(Config.GetClients(builder.Configuration))
+            .AddInMemoryClients(Config.GetClients(builder.Configuration).Append(new Client
+            {
+                ClientId = AudienceProbeClient,
+                AllowedGrantTypes = GrantTypes.ClientCredentials,
+                ClientSecrets = { new Secret("probe-secret".Sha256()) },
+                AllowedScopes = { "orders", "basket", "webhooks" },
+            }))
             .AddExtensionGrantValidator<TokenExchangeGrantValidator>()
             .AddProfileService<ProfileService>()
             .AddDeveloperSigningCredential(persistKey: false);

@@ -38,8 +38,8 @@
             var apis = new List<ApiResource>
             {
                 new ApiResource("orders", "Orders Service") { Scopes = { "orders" }, UserClaims = { JwtClaimTypes.Role } },
-                new ApiResource("basket", "Basket Service"),
-                new ApiResource("webhooks", "Webhooks registration Service"),
+                new ApiResource("basket", "Basket Service") { Scopes = { "basket" } },
+                new ApiResource("webhooks", "Webhooks registration Service") { Scopes = { "webhooks" } },
                 new ApiResource("assistant", "eShop Assistant") { Scopes = { "assistant" }, UserClaims = { JwtClaimTypes.Role } },
             };
 
