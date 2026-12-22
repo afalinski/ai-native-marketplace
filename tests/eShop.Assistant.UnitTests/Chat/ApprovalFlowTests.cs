@@ -6,6 +6,7 @@ using eShop.Assistant.Llm;
 using eShop.Assistant.Policy;
 using eShop.Assistant.Prompts;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -29,7 +30,9 @@ public class ApprovalFlowTests
     ]);
     private readonly ApprovalStore _approvals;
     private readonly ChatService _service;
+    private readonly ListLogger _gateLog = new();
     private int _calls;
+    private (int OrderId, string Reason) _received;
 
     public ApprovalFlowTests()
     {
@@ -38,10 +41,11 @@ public class ApprovalFlowTests
         var cancelOrder = AIFunctionFactory.Create((int order_id, string reason) =>
         {
             _calls++;
+            _received = (order_id, reason);
             return "cancelled";
         }, "cancel_order");
         _service = new ChatService(_model, new ChatServiceTests.FakeTools(cancelOrder), new ToolPolicy(o), new SystemPromptBuilder(),
-            new ConversationStore(o), new StoreApprovalGate(_approvals, NullLogger<StoreApprovalGate>.Instance), o,
+            new ConversationStore(o), new StoreApprovalGate(_approvals, _gateLog), o,
             NullLogger<ChatService>.Instance);
     }
 
@@ -122,6 +126,7 @@ public class ApprovalFlowTests
         Assert.AreEqual(0, _calls);
         Assert.HasCount(1, _model.Requests);
         Assert.IsFalse(_approvals.TryComplete(card.ApprovalId, "bob", approve: true));
+        Assert.AreEqual("ToolCall bob support cancel_order Cancelled", _gateLog.Lines.Single());
     }
 
     [TestMethod]
@@ -134,6 +139,8 @@ public class ApprovalFlowTests
         await run;
 
         Assert.AreEqual(1, _calls);
+        Assert.AreEqual(card.Arguments["order_id"]?.ToString(), _received.OrderId.ToString());
+        Assert.AreEqual(card.Arguments["reason"]?.ToString(), _received.Reason);
         Assert.AreEqual("approved", _sink.Events.OfType<ToolCallEvent>().Single().Decision);
         Assert.IsTrue(_sink.Events.OfType<ToolResultEvent>().Single().Ok);
     }
@@ -175,6 +182,18 @@ public class ApprovalFlowTests
         AssertNotApproved();
         Assert.IsFalse(_approvals.TryComplete(sink.ApprovalId, "bob", approve: true));
         _approvals.Create("bob", Conversation, "cancel_order", new Dictionary<string, object?>());
+    }
+
+    private sealed class ListLogger : ILogger<StoreApprovalGate>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Lines.Add(formatter(state, exception));
     }
 
     private sealed class NoCardSink(IChatEventSink inner) : IChatEventSink

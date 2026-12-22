@@ -37,6 +37,12 @@ public sealed class StoreApprovalGate(ApprovalStore store, ILogger<StoreApproval
             ct.ThrowIfCancellationRequested();
             return approved;
         }
+        catch when (ct.IsCancellationRequested)
+        {
+            // PolicyFunction never gets to log this call, so write its audit line here.
+            logger.LogInformation("ToolCall {User} {Role} {Tool} {Decision}", context.Sub, context.Role, tool, "Cancelled");
+            throw;
+        }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Approval for {Tool} failed for {User}", tool, context.Sub);
