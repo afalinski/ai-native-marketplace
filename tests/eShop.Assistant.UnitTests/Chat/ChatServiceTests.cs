@@ -340,21 +340,28 @@ public class ChatServiceTests
         Assert.IsFalse(result.Ok);
         Assert.AreEqual("error: get_order is not available", result.Text);
         CollectionAssert.AreEqual(new[] { "error: get_order is not available" }, ToolResults(client));
+        CollectionAssert.AreEqual(new[] { "search_catalog" }, client.Options[0]!.Tools!.Select(t => t.Name).ToArray());
+        var system = client.Requests[0][0].Text;
+        Assert.IsFalse(system.Contains("get_order", StringComparison.Ordinal));
+        Assert.IsFalse(system.Contains("cancel_order", StringComparison.Ordinal));
     }
 
     [TestMethod]
-    public async Task SupportDestructiveToolMissingFromServer_AsksNoApproval()
+    public async Task SupportDestructiveToolMissingFromServer_DeniedWithoutApproval()
     {
         var client = new ScriptedChatClient([ScriptedTurn.Call("cancel_order", NoArgs), ScriptedTurn.Say("sorry")]);
-        var service = CreateWithFullAllowlist(client, NullLogger<ChatService>.Instance, Tool("search_catalog"));
+        var logger = new ListLogger();
+        var service = CreateWithFullAllowlist(client, logger, Tool("search_catalog"));
         var sink = new ListSink();
 
-        // The gate of this service denies everything, so an approval request would show as a denial.
+        // A request to the gate of this service would show as a denial by the "approval" layer.
         await service.RunAsync(User("bob", support: true), null, "cancel", sink, TestContext.CancellationToken);
 
-        Assert.IsNull(sink.Events.OfType<ToolCallEvent>().Single().Layer);
-        var result = sink.Events.OfType<ToolResultEvent>().Single();
-        Assert.IsFalse(result.Ok);
-        Assert.AreEqual("error: cancel_order is not available", result.Text);
+        var call = sink.Events.OfType<ToolCallEvent>().Single();
+        Assert.AreEqual("denied", call.Decision);
+        Assert.AreEqual("host", call.Layer);
+        Assert.IsEmpty(sink.Events.OfType<ConfirmRequiredEvent>().ToList());
+        CollectionAssert.AreEqual(new[] { "error: cancel_order is not available" }, ToolResults(client));
+        CollectionAssert.AreEqual(new[] { "ToolCall bob support cancel_order Denied" }, logger.Lines);
     }
 }

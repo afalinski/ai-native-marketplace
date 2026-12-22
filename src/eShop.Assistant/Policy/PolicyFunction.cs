@@ -38,7 +38,7 @@ public sealed class PolicyFunction(
         // Nothing can run, so there is nothing to ask the user to approve.
         if (decision == PolicyDecision.NeedsApproval && InnerFunction is UnavailableFunction)
         {
-            decision = PolicyDecision.Allowed;
+            return await DenyAsync(id, args, "host", $"error: {Name} is not available", cancellationToken);
         }
 
         if (decision == PolicyDecision.NeedsApproval)
