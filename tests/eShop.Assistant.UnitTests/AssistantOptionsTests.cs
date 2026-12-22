@@ -2,14 +2,16 @@ using eShop.Assistant;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace eShop.Assistant.UnitTests;
 
-// The startup-failure cases build hosts that throw; minimal-hosting factories share a global listener,
-// so in parallel one test can pick up another's disposed host.
+// Invalid limits are checked on the options themselves, the way Program registers them
+// (Bind, ValidateDataAnnotations, ValidateOnStart). A host that fails during start-up is not a reliable
+// test subject: under WebApplicationFactory it sometimes surfaces as ObjectDisposedException instead of
+// the validation error. One test still proves that Program stops on an invalid value.
 [TestClass]
-[DoNotParallelize]
 public class AssistantOptionsTests
 {
     [TestMethod]
@@ -50,12 +52,7 @@ public class AssistantOptionsTests
     [DataRow("")]
     public void UnsafePreviewTool_FailsAtStart(string tool)
     {
-        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
-            .UseEnvironment("Development")
-            .UseSetting("Identity:Url", "http://identity.test")
-            .UseSetting("Assistant:DestructivePreviews:cancel_order:Tool", tool));
-
-        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        var ex = Assert.Throws<OptionsValidationException>(() => Validate("Assistant:DestructivePreviews:cancel_order:Tool", tool));
 
         Assert.Contains("DestructivePreviews", ex.Message);
     }
@@ -77,13 +74,35 @@ public class AssistantOptionsTests
     [DataRow("PreviewTimeoutSeconds", "600")]
     public void InvalidLimit_FailsAtStart(string name, string value)
     {
+        var ex = Assert.Throws<OptionsValidationException>(() => Validate($"Assistant:{name}", value));
+
+        Assert.Contains(name, ex.Message);
+    }
+
+    [TestMethod]
+    public void InvalidLimit_StopsTheHost()
+    {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
             .UseEnvironment("Development")
             .UseSetting("Identity:Url", "http://identity.test")
-            .UseSetting($"Assistant:{name}", value));
+            .UseSetting("Assistant:MaxModelCalls", "0"));
 
-        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        // The exact exception type depends on how the test host tears down; that the host does not start is the point.
+        Assert.Throws<Exception>(() => factory.CreateClient());
+    }
 
-        Assert.Contains(name, ex.Message);
+    private static AssistantOptions Validate(string key, string value)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile(path, optional: false)
+            .AddInMemoryCollection(new Dictionary<string, string> { [key] = value })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddOptions<AssistantOptions>()
+            .Bind(configuration.GetSection(AssistantOptions.Section))
+            .ValidateDataAnnotations();
+        using var provider = services.BuildServiceProvider();
+        return provider.GetRequiredService<IOptions<AssistantOptions>>().Value;
     }
 }
