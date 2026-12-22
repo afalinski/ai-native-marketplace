@@ -139,9 +139,17 @@
   margin-top: 4px;
 }
 
-.markdown a {
-  color: var(--accent-text);
-  text-underline-offset: 2px;
+/* A link from the model is never clickable: the label and the full address are shown, and one click selects the address. */
+.markdown .md-link {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+}
+
+.md-url {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.933em;
+  user-select: all;
 }
 
 .markdown :not(pre) > code {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Markdown } from './Markdown'
 
@@ -34,14 +34,18 @@ describe('Markdown', () => {
     expect(container.textContent).toBe('click')
   })
 
-  it('opens a web link in a new tab without leaking the opener', () => {
-    html('[docs](https://ok.test/page)')
+  // One click on a link from a prompt-injected answer would send whatever is in its query string.
+  it.each([
+    ['[docs](https://ok.test/page?d=1)', 'docs (https://ok.test/page?d=1)'],
+    ['[https://ok.test](https://evil.test/x)', 'https://ok.test (https://evil.test/x)'],
+    ['https://ok.test/page', 'https://ok.test/page'],
+    ['<https://ok.test/page>', 'https://ok.test/page'],
+    ['[docs][r]\n\n[r]: http://ok.test/', 'docs (http://ok.test/)'],
+  ])('shows the web link %s as text with its address', (source, text) => {
+    const container = html(source)
 
-    const link = screen.getByRole('link', { name: 'docs' })
-    expect(link.getAttribute('href')).toBe('https://ok.test/page')
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer nofollow')
-    expect(link.getAttribute('target')).toBe('_blank')
-    expect(link.getAttribute('title')).toBe('https://ok.test/page')
+    expect(container.querySelector('a, [href]')).toBeNull()
+    expect(container.textContent).toBe(text)
   })
 
   it('does not render raw HTML', () => {

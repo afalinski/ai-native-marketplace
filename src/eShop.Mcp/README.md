@@ -128,12 +128,12 @@ Reads:
 
 - **1. Read-only database role.** The server connects as `mcp_readonly`. At startup a guard checks the role: it is not a superuser, it has no INSERT, UPDATE, DELETE or TRUNCATE on any table, and it is not a member of `pg_write_all_data`. If a check fails, the server does not start.
 - **2. Safe queries.** Each query runs in a read-only transaction with a 5 second statement timeout and a row limit. The result says when it was cut. All values are SQL parameters.
-- **3. Untrusted text.** Free text from the database (product descriptions) is returned in a field named `untrusted_text`. The tool description tells the model not to follow instructions inside it.
+- **3. Untrusted text.** Free text from the database (product descriptions) is returned in a field named `untrusted_text`. The tool description tells the model not to follow instructions inside it. Buyer names and order line product names keep their field names (`buyerName`, `lines[].productName`); the descriptions of the order tools mark them as untrusted text. This labels the data; it is not a control.
 
 Action:
 
 - **4. Cancel only through the API.** `cancel_order` never touches the database. It exchanges the caller's token for an Ordering.API token (RFC 8693 token exchange, client `eshop-mcp`, scope `orders`) and calls Ordering.API with it. The domain rules run as normal.
-- **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason.
+- **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason. The same request carries the facts for a host that answers on behalf of the user, in `_meta`: `"io.github.afalinski.eshop/cancel": { "tool": "cancel_order", "orderId": 9002, "status": "AwaitingValidation" }`. Such a host reads these fields, never the text of the message. The server asks only a client that declares form elicitation; otherwise nothing is cancelled.
 - **6. Signed state.** The question carries a `requestState`. It is encrypted and signed, valid for 5 minutes, usable once, and bound to the order id, the reason and the caller who was asked (`sub` and `client_id`). An answer without a matching state is refused, with no database read and no API call.
 - **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent. If it can, but its status differs from the one in the question, the yes is not applied and the server asks again with the new status. A client that declines this second question gets "Not cancelled: the order status changed from X to Y and the new question was not confirmed."
 - **8. Client permission prompt.** `cancel_order` is not in the allow list of `.claude/settings.json`, so the client asks first.

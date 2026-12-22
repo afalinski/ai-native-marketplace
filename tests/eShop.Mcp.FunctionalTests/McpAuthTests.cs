@@ -140,10 +140,10 @@ public sealed class McpAuthTests : IAsyncLifetime
     public async Task ResourceMetadata_ListsIdentityAsAuthorizationServer()
     {
         using var http = _factory.CreateClient();
-        var response = await http.GetAsync("/.well-known/oauth-protected-resource/mcp");
+        var response = await http.GetAsync("/.well-known/oauth-protected-resource/mcp", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var servers = doc.RootElement.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString()).ToList();
         Assert.Equal(TestTokens.ResourceUrl, doc.RootElement.GetProperty("resource").GetString());
         Assert.Contains("https://identity.test", servers.Select(s => s!.TrimEnd('/')));
@@ -154,7 +154,7 @@ public sealed class McpAuthTests : IAsyncLifetime
     {
         await using var client = await _factory.CreateClientAsync(role: null);
 
-        var tools = await client.ListToolsAsync();
+        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(["search_catalog"], tools.Select(t => t.Name).ToArray());
     }
@@ -165,7 +165,7 @@ public sealed class McpAuthTests : IAsyncLifetime
         await using var client = await _factory.CreateClientAsync(role: null);
 
         var ex = await Assert.ThrowsAsync<McpProtocolException>(
-            () => client.CallToolAsync("find_stuck_orders", new Dictionary<string, object?>()).AsTask());
+            () => client.CallToolAsync("find_stuck_orders", new Dictionary<string, object?>(), cancellationToken: TestContext.Current.CancellationToken).AsTask());
 
         Assert.Equal(McpErrorCode.InvalidRequest, ex.ErrorCode);
         Assert.Contains("Access forbidden", ex.Message);
@@ -179,7 +179,10 @@ public sealed class McpAuthTests : IAsyncLifetime
         await using var client = await factory.CreateClientAsync(role: null);
 
         var ex = await Assert.ThrowsAsync<McpProtocolException>(
-            () => client.CallToolAsync("cancel_order", new Dictionary<string, object?> { ["orderId"] = 9002 }).AsTask());
+            () => client.CallToolAsync(
+                "cancel_order",
+                new Dictionary<string, object?> { ["order_id"] = 9002, ["reason"] = "customer asked" },
+                cancellationToken: TestContext.Current.CancellationToken).AsTask());
 
         Assert.Equal(McpErrorCode.InvalidRequest, ex.ErrorCode);
         Assert.Contains("Access forbidden", ex.Message);
@@ -191,7 +194,7 @@ public sealed class McpAuthTests : IAsyncLifetime
     {
         await using var client = await _factory.CreateClientAsync();
 
-        var tools = await client.ListToolsAsync();
+        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(6, tools.Count);
     }
