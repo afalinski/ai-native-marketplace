@@ -17,9 +17,9 @@ const write = (p, text) => {
 };
 const nowIso = () => new Date().toISOString();
 
-// Files named in plan.md as src/<Project>/... paths (a simple regex; used for the Docker check before round 1).
+// Files named in plan.md as src/<Project>/... or tests/<Project>/... paths (a simple regex; used for the Docker check before round 1).
 export function planFiles(planText) {
-  return [...new Set([...planText.replace(/\\/g, "/").matchAll(/src\/[A-Za-z0-9_.-]+\//g)].map((m) => m[0] + "x"))];
+  return [...new Set([...planText.replace(/\\/g, "/").matchAll(/(?:src|tests)\/[A-Za-z0-9_.-]+\//g)].map((m) => m[0] + "x"))];
 }
 
 class EnvironmentError extends Error {}
@@ -108,7 +108,7 @@ export async function build({ n, flags, repo, deps, log }) {
     return 1;
   }
 
-  // Docker check before round 1, from the src/<Project>/ paths named in plan.md.
+  // Docker check before round 1, from the src/ and tests/ paths named in plan.md.
   const planned = mapTestProjects(planFiles(readFileSync(planPath, "utf8")), wt);
   if (planned.functional.length && !tests.dockerAvailable()) {
     log(`Docker is not running, but functional tests are needed (${planned.functional.join(", ")}). Start Docker and rerun with --fresh.`);
@@ -129,7 +129,7 @@ export async function build({ n, flags, repo, deps, log }) {
     const rd = roundDir(k);
     const first = `Work directory (absolute): ${workDir}
 Round 1. Read ${specPath} and ${planPath} and implement the plan in the current worktree.`;
-    const fix = `Round ${k}. Fix the blocking findings in ${path.join(roundDir(k - 1), "review.md")} and the failing tests in ${path.join(roundDir(k - 1), "tests.txt")}. Do not widen the change.`;
+    const fix = `Round ${k}. Fix the blocking findings in ${path.join(roundDir(k - 1), "review.md")} and the failing tests in ${path.join(roundDir(k - 1), "tests.txt")}. Do not widen the change. If tests.txt says NO TESTS RAN, add the missing test for the change.`;
     // --resume only when a session exists; otherwise start a new session with the full task plus the feedback.
     const resumeId = k > 1 ? implSession ?? undefined : undefined;
     const prompt = k === 1 ? first : resumeId ? `Work directory (absolute): ${workDir}

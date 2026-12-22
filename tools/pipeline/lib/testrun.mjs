@@ -29,6 +29,11 @@ export function mapTestProjects(files, repoRoot) {
   return { unit: [...unit], functional: [...functional] };
 }
 
+// True when no .NET test could cover the change: only docs/, tools/ and root .md files changed.
+function isUntestable(files) {
+  return files.length > 0 && files.every((f) => /^(docs\/|tools\/|[^/]+\.md$)/.test(f.replace(/\\/g, "/")));
+}
+
 function tail(text, n = 200) {
   const lines = text.split(/\r?\n/);
   return lines.length > n ? lines.slice(-n).join("\n") : text;
@@ -79,17 +84,21 @@ export function runTests(wt, files, { exec: run = exec } = {}) {
   // A passing build proves nothing about behaviour: a round in which no test ran is a failed round.
   // The message goes into tests.txt, which the implementer and the reviewer read, and into escalation.md.
   const noTests = build.ok && executed === 0;
+  const untestable = isUntestable(files);
   if (noTests) {
     const why = projects.length
       ? `${projects.join(", ")} executed 0 tests (all skipped or filtered out, none defined, or the run failed before any test)`
       : "no changed file maps to a test project, so the test step was skipped";
-    log += `NO TESTS RAN: ${why}. This round fails. Add or change a test in tests/<Project>.UnitTests or tests/<Project>.FunctionalTests that covers the change.\n`;
+    log += untestable
+      ? "NO TESTS RAN: nothing in this change is .NET-testable (only docs/, tools/ and root .md files changed). Make it by hand.\n"
+      : `NO TESTS RAN: ${why}. This round fails. Add or change a test in tests/<Project>.UnitTests or tests/<Project>.FunctionalTests that covers the change.\n`;
   }
   return {
     green: build.ok && testsOk && !noTests,
     buildOk: build.ok,
     ran,
     noTests,
+    untestable,
     log,
   };
 }

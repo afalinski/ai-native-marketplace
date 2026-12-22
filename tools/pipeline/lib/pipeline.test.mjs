@@ -382,3 +382,31 @@ test("build: the build after docs-writer fails -> escalation, no commit", async 
   assert.match(escalation(s), /Reason: build failed after docs-writer/);
   assert.match(escalation(s), /error CS1002/);
 });
+
+test("build: a change with nothing .NET-testable escalates after round 1, without a review", async () => {
+  const s = setup({ reviews: [] });
+  s.deps.git.changedFiles = () => ["docs/x.md", "README.md"];
+  s.deps.tests.runTests = (wt, files) => runTests(wt, files, { exec: () => ({ ok: true, out: "", log: "$ dotnet build\n" }) });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.calls.filter((c) => c.role === "implementer").length, 1);
+  assert.equal(s.calls.filter((c) => c.role === "reviewer").length, 0);
+  assert.equal(s.commits.length, 0);
+  assert.match(escalation(s), /Reason: nothing in this change is \.NET-testable; make it by hand/);
+  assert.equal(metricsOf(s).rounds, 1);
+  assert.deepEqual(metricsOf(s).reviewerConsistency, []);
+});
+
+test("build: the fix-round prompt says what to do about NO TESTS RAN", async () => {
+  const s = setup({ reviews: [review("CHANGES_REQUESTED", [block]), review("APPROVE")] });
+  assert.equal(await run(s, ["build", "7"]), 0);
+  const impl = s.calls.filter((c) => c.role === "implementer");
+  assert.match(impl[1].prompt, /If tests\.txt says NO TESTS RAN, add the missing test for the change\./);
+});
+
+test("build: a plan that names only tests/ still needs Docker for functional tests", async () => {
+  const s = setup({ reviews: [], functional: true, docker: () => false, planText: "Add a test in tests/Ordering.FunctionalTests/OrderingApiTests.cs" });
+  const msgs = [];
+  assert.equal(await main({ argv: ["build", "7"], repo: s.repo, deps: s.deps, log: (m) => msgs.push(m) }), 1);
+  assert.match(msgs.join("\n"), /Docker is not running/);
+  assert.equal(s.calls.filter((c) => c.role === "implementer").length, 0);
+});

@@ -17,7 +17,7 @@ node tools/pipeline/pipeline.mjs build <issue> [--pr] [--fresh]
 ## What makes a round green
 
 - `dotnet build eShop.Web.slnf` passes, and the tests of every mapped project pass. A changed file under `src/<P>/` maps to `tests/<P>.UnitTests` and `tests/<P>.FunctionalTests` (a trailing `.API` is dropped); a changed test project is run as well.
-- At least one test was executed. No mapped project, or only skipped tests, is a failed round: `tests.txt` says `NO TESTS RAN` and asks the implementer for a test. So a change that cannot have a .NET test (docs only, `tools/` only) ends in an escalation; make it by hand.
+- At least one test was executed. No mapped project, or only skipped tests, is a failed round: `tests.txt` says `NO TESTS RAN` and asks the implementer for a test. If only `docs/`, `tools/` and root `.md` files changed, nothing is .NET-testable: the build escalates right after that round, without a review; make such a change by hand.
 
 ## After the last round
 
@@ -33,7 +33,7 @@ Costs are `total_cost_usd` from the client, a client-side estimate, not a bill.
 
 - `0` success
 - `1` error: bad input, `spec.md` not found, existing branch without `--fresh`, Docker down while functional tests are needed, analyst or planner failure
-- `2` escalation: 3 rounds without green tests and zero blocking findings, the reviewer gave no verdict, the docs-writer changed a file outside the notes, or the build after it failed. No commit, no PR.
+- `2` escalation: nothing .NET-testable in the change, 3 rounds without green tests and zero blocking findings, the reviewer gave no verdict, the docs-writer changed a file outside the notes, or the build after it failed. No commit, no PR.
 - `escalation.md` lists the open blocking findings, the implementer's last message (from `runs/implementer-<k>.json`) and the last test run.
 
 ## Paths the pipeline cannot change

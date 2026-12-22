@@ -91,3 +91,26 @@ test("runTests: a failed build is red for that reason, without the zero-tests me
   assert.equal(r.noTests, false);
   assert.doesNotMatch(r.log, /NO TESTS RAN/);
 });
+
+test("runTests: only docs/, tools/ and root .md files changed -> untestable", () => {
+  const r = withTree(["docs/a/b.md", "tools\\pipeline\\x.mjs", "README.md"], fakeExec());
+  assert.equal(r.untestable, true);
+  assert.equal(r.green, false);
+  assert.match(r.log, /NO TESTS RAN: nothing in this change is \.NET-testable/);
+  for (const files of [[], ["README.md", "src/Ordering.Domain/x.cs"], ["src/Ordering.API/README.md"], ["eShop.Web.slnf"]]) {
+    assert.equal(withTree(files, fakeExec()).untestable, false, files.join());
+  }
+});
+
+// Summary copied from a real MSTest run with one failing test; the run printed no colours when
+// redirected, so the ANSI codes around the lines are added by hand.
+const FAILED_SUMMARY = (succeeded) =>
+  `\x1b[31mTest run summary: Failed!\x1b[0m\n  total: ${succeeded + 1}\n\x1b[31;1m  failed: 1\x1b[0m\n\x1b[32m  succeeded: ${succeeded}\x1b[0m\n  skipped: 0\n  duration: 1s 398ms\nTest run completed with non-success exit code: 2 (see: https://aka.ms/testingplatform/exitcodes)\n`;
+
+test("runTests: failed tests count as executed, also in coloured output", () => {
+  for (const succeeded of [8, 0]) {
+    const r = withTree(["src/Ordering.API/a.cs"], fakeExec({ testOk: false, out: FAILED_SUMMARY(succeeded) }));
+    assert.equal(r.noTests, false);
+    assert.equal(r.green, false);
+  }
+});
