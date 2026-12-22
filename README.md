@@ -21,7 +21,7 @@ This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how 
 | `src/eShop.Mcp/` | new |
 | `src/eShop.Assistant/`, `src/eShop.Assistant.UI/` | new (stage 3b) |
 | `src/Identity.API/` | upstream; changed for token exchange, new clients, role claims and a `support` user |
-| `src/Ordering.API/` | upstream; changed to restrict cancel calls made with exchanged tokens |
+| `src/Ordering.API/` | upstream; changed so that every cancel call needs a token issued for Ordering (`aud=orders`), and a delegated one also the role `support` |
 | `src/eShop.AppHost/` | upstream; changed to start the MCP server and the assistant |
 | `tests/eShop.Mcp.FunctionalTests/`, `tests/eShop.Assistant.UnitTests/`, `tests/Identity.UnitTests/`, `tests/eShop.AppHost.UnitTests/`, `tests/Shared/` | new |
 | `tests/Ordering.UnitTests/`, `tests/Ordering.FunctionalTests/`, `tests/Application.UnitTests/` | upstream; tests added or adjusted |
@@ -132,13 +132,14 @@ All costs are client-side estimates from `claude -p`, not bills. Sources: [docs/
 ## Known limits
 
 - AI review of pull requests in CI does not work yet. The workflow [claude-code-review.yml](.github/workflows/claude-code-review.yml) uses a subscription token, and every run stops on its first request. Since 2026-12-22 it runs only on manual dispatch. The same failure is reported in the open upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) ([E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17)). Pull requests are reviewed locally with `/code-review <PR>`.
-- The assistant was never run with a real Claude model. It was run end to end in scripted mode on 2026-12-22, before the changes from the code review (MCP token audience, card preview, bound confirmation); those are covered by tests, not by a new end-to-end run. A contract test feeds the Anthropic adapter hand-written Messages API streams: tool calls are parsed and usage is reported once per model call, so the token budget does not over-count. Cache token fields and a stream that fails midway are not tested.
+- The assistant was never run with a real Claude model. It was run end to end in scripted mode on 2026-12-22, and the support flow was run again the same day after the fixes from the code review (card with the order preview, then cancel). The check that binds the card's status to the cancel was added after that run and is covered by tests only. A contract test feeds the Anthropic adapter hand-written Messages API streams: tool calls are parsed and usage is reported once per model call, so the token budget does not over-count. Cache token fields and a stream that fails midway are not tested.
 - **Ordering.API does not check who owns an order.** Cancel needs a token issued for Ordering (`aud` contains `orders`), and a delegated token also needs the role `support`, so the assistant SPA's and Claude Code's own tokens cannot call it. But any user with an Ordering token, such as the web shop's or the mobile app's, can cancel another buyer's order (upstream behaviour). The other Ordering routes, as upstream, do not check the audience at all.
 - The MCP comparison (E10) is a pilot with one run per question.
 - Issue #4 (`POST /api/orders` returns 200 when the create fails) is still open: the live run escalated, and the fix was not merged.
 - The MCP server requires a token from Identity.API, issued for its canonical URL (RFC 8707). Claude Code signs in with a pre-registered development client (`claude-code`, authorization code with PKCE; Identity has no Dynamic Client Registration), and the MCP port has no TLS. Tests cover the authorize step with the `resource` parameter and the audience of exchanged tokens; a full code-to-token exchange with `resource` and an interactive Claude Code login were not run. The [demo script](docs/demo/mcp-cancel-order.md) and E10 were run before the server required tokens.
 - **Duende license.** Duende IdentityServer treats resource indicators, which bind the MCP token to the server, as a licensed (Enterprise Edition) feature. Without a license key it works for development and testing and logs a license message. Its trial-mode message also warns that a future version may require a restart or a license key after a request threshold. Production needs the license.
 - State is in memory, for one instance: conversations (at most 20 per user, dropped after 2 hours idle), approvals, the rate limit and the used confirmation ids are lost on restart and are not shared.
+- A yes in the assistant is bound to the order status on the card, not to the total or the items. If the preview could not be read, there is no status to compare.
 
 ### Upstream artifacts that look like mistakes
 

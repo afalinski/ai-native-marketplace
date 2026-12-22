@@ -113,7 +113,7 @@ public sealed class CancelOrderTool
             // A client that approves only once, such as the assistant, declines the second question by itself. The
             // user did say yes, so "did not confirm" would be false.
             return asked.ReaskedFrom is { } previous
-                ? Error($"Not cancelled: the order status changed from {previous} to {asked.Status} while you were deciding; ask the user again.")
+                ? Error($"Not cancelled: the order status changed from {previous} to {asked.Status} and the new question was not confirmed.")
                 : Text("Not cancelled: the user did not confirm.");
         }
 

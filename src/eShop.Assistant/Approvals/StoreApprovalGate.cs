@@ -1,3 +1,4 @@
+using System.Text.Json;
 using eShop.Assistant.Chat;
 using eShop.Assistant.Policy;
 
@@ -20,7 +21,7 @@ public sealed class StoreApprovalGate(ApprovalStore store, ILogger<StoreApproval
     {
         try
         {
-            var approval = store.Create(context.Sub, context.ConversationId, toolCallId, tool, args);
+            var approval = store.Create(context.Sub, context.ConversationId, toolCallId, tool, args, Status(preview));
             try
             {
                 await sink.WriteAsync(new ConfirmRequiredEvent(approval.Id, approval.Tool, approval.Args, approval.ExpiresAt, preview), ct);
@@ -50,4 +51,10 @@ public sealed class StoreApprovalGate(ApprovalStore store, ILogger<StoreApproval
             return false;
         }
     }
+
+    private static string? Status(ApprovalPreview? preview) =>
+        preview is { Ok: true, Data: { ValueKind: JsonValueKind.Object } data }
+            && data.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String
+                ? status.GetString()
+                : null;
 }

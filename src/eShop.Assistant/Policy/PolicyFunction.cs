@@ -62,6 +62,7 @@ public sealed class PolicyFunction(
 
         string text;
         var ok = true;
+        ToolCallInfo? elicitation = null;
         try
         {
             // Lets the elicitation handler match the server's question against the approval of this very call.
@@ -69,7 +70,8 @@ public sealed class PolicyFunction(
                 && ApprovalStore.OrderId(args) is { } orderId
                 && ApprovalStore.Reason(args) is { } reason)
             {
-                CurrentToolCall.Value = new(context.Sub, context.ConversationId, Name, orderId, reason, id, sink);
+                elicitation = new(context.Sub, context.ConversationId, Name, orderId, reason, id, sink);
+                CurrentToolCall.Value = elicitation;
             }
 
             var result = await base.InvokeCoreAsync(arguments, cancellationToken);
@@ -92,6 +94,13 @@ public sealed class PolicyFunction(
                     => JsonSerializer.Serialize(structured, CompactJson),
                 _ => JsonSerializer.Serialize(result, AIJsonUtilities.DefaultOptions),
             });
+
+            // The server only sees a decline and would say that the user did not confirm, which is not what happened.
+            if (elicitation?.Refusal is { } refusal)
+            {
+                ok = false;
+                text = refusal;
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

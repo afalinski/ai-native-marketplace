@@ -3,7 +3,11 @@ using eShop.Assistant.Chat;
 namespace eShop.Assistant.Tools;
 
 public sealed record ToolCallInfo(
-    string Sub, string ConversationId, string Tool, int OrderId, string Reason, string ToolCallId, IChatEventSink Sink);
+    string Sub, string ConversationId, string Tool, int OrderId, string Reason, string ToolCallId, IChatEventSink Sink)
+{
+    /// <summary>Set by the elicitation handler when it declined although the user said yes: what to report instead.</summary>
+    public string? Refusal { get; set; }
+}
 
 /// <summary>
 /// The approved destructive call that is running on the current async flow, or null.

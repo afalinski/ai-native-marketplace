@@ -2,7 +2,7 @@
 
 This runs the whole path on one machine: chat UI, assistant host, MCP server, Ordering.API, Postgres. Without a Claude API key the host runs in **scripted mode**: fixed scripts play the model. The policy, the confirmations, the token exchange and the backend checks are the real code.
 
-This path was checked end to end in scripted mode on 2026-12-22, before the changes from the code review (MCP token audience, card preview, bound confirmation). Those are covered by tests; the expectations about them below were not checked by a new end-to-end run. It was never run with a real Claude model. A successful cancel here does not show that the token for Ordering.API carried `act`; a unit test covers that (`ActClaimInAccessTokenTests`).
+This path was checked end to end in scripted mode on 2026-12-22. The support flow was run again end to end on 2026-12-22 after the fixes from the code review: in scenario a, the card showed the buyer, total, status and items from a `get_order` preview, **Cancel order** led to the server's question and to `Order 9002 cancelled.`, and Activity showed the structured results unwrapped. Scenarios b and c and the other steps were not repeated, and the check of the status on the card was added after that run; tests cover it. It was never run with a real Claude model. A successful cancel here does not show that the token for Ordering.API carried `act`; a unit test covers that (`ActClaimInAccessTokenTests`).
 
 ## 0. What you need
 

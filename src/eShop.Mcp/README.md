@@ -135,7 +135,7 @@ Action:
 - **4. Cancel only through the API.** `cancel_order` never touches the database. It exchanges the caller's token for an Ordering.API token (RFC 8693 token exchange, client `eshop-mcp`, scope `orders`) and calls Ordering.API with it. The domain rules run as normal.
 - **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason.
 - **6. Signed state.** The question carries a `requestState`. It is encrypted and signed, valid for 5 minutes, usable once, and bound to the order id, the reason and the caller who was asked (`sub` and `client_id`). An answer without a matching state is refused, with no database read and no API call.
-- **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent. If it can, but its status differs from the one in the question, the yes is not applied and the server asks again with the new status. A client that declines this second question gets "the order status changed from X to Y while you were deciding; ask the user again".
+- **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent. If it can, but its status differs from the one in the question, the yes is not applied and the server asks again with the new status. A client that declines this second question gets "Not cancelled: the order status changed from X to Y and the new question was not confirmed."
 - **8. Client permission prompt.** `cancel_order` is not in the allow list of `.claude/settings.json`, so the client asks first.
 
 ## Threat model

@@ -310,7 +310,7 @@ public sealed class CancelOrderTests : IAsyncLifetime
         Assert.Equal(CancelQuestions.AfterStatusChange, questions[1]);
         // The first answer was yes, so "did not confirm" would be false.
         Assert.True(isError);
-        Assert.Equal("Not cancelled: the order status changed from AwaitingValidation to StockConfirmed while you were deciding; ask the user again.", text);
+        Assert.Equal("Not cancelled: the order status changed from AwaitingValidation to StockConfirmed and the new question was not confirmed.", text);
         Assert.Empty(_ordering.Calls);
     }
 

@@ -99,7 +99,8 @@ public class HostElicitationHandlerTests
         Assert.AreEqual("accept", (await HandleDuringCallAsync()).Action);
     }
 
-    // The exact questions of eShop.Mcp; its own tests assert that it sends these.
+    // The exact questions of eShop.Mcp; its own tests assert that it sends these. These rows pin only how the order
+    // number is read: with no preview there is no status to compare, and the approval is fresh.
     [TestMethod]
     [DataRow(CancelQuestions.First)]
     [DataRow(CancelQuestions.AfterStatusChange)]
@@ -111,6 +112,141 @@ public class HostElicitationHandlerTests
         var result = await _handler.HandleAsync(Request(message: message), TestContext.CancellationToken);
 
         Assert.AreEqual("accept", result.Action);
+    }
+
+    [TestMethod]
+    [DataRow("Cancel order #7 of Jane Fox: 2 items, $42.50, status Paid? Reason: \"late\"")]
+    [DataRow("Cancel order #7 of x, status Submitted?: 2 items, $42.50, status Paid? Reason: \"late\"")]
+    [DataRow("Cancel order #7 of Jane Fox: 2 items, $42.50, status Submitted? Reason: \"status Paid?\"")]
+    [DataRow("Cancel order #7?")]
+    public async Task QuestionWithoutExactlyTheShownStatus_DeclinesAndKeepsTheApproval(string message)
+    {
+        var approval = _store.Create("sub-1", "conv-1", "call-1", "cancel_order",
+            new Dictionary<string, object?> { ["order_id"] = 7, ["reason"] = "late" }, "Submitted");
+        Assert.IsTrue(_store.TryComplete(approval.Id, "sub-1", approve: true));
+
+        AssertDeclined(await HandleDuringCallAsync(Request(message: message)));
+
+        var same = Request(message: "Cancel order #7 of Jane Fox: 2 items, $42.50, status Submitted? Reason: \"late\"");
+        Assert.AreEqual("accept", (await HandleDuringCallAsync(same)).Action);
+    }
+
+    // The server asks again when the status changed after the first yes. That yes used the approval up.
+    [TestMethod]
+    public async Task ReAskAfterAConsumedApproval_Declines()
+    {
+        Approve(CancelQuestions.OrderId, CancelQuestions.Reason);
+        CurrentToolCall.Value = new("sub-1", "conv-1", "cancel_order", CancelQuestions.OrderId, CancelQuestions.Reason, "call-1", _sink);
+
+        var first = await _handler.HandleAsync(Request(message: CancelQuestions.First), TestContext.CancellationToken);
+        var second = await _handler.HandleAsync(Request(message: CancelQuestions.AfterStatusChange), TestContext.CancellationToken);
+
+        Assert.AreEqual("accept", first.Action);
+        AssertDeclined(second);
+    }
+
+    // The card shows the status of the preview. A yes on that card is not a yes for an order in another status.
+    [TestMethod]
+    [DataRow("AwaitingValidation", "AwaitingValidation", true)]
+    [DataRow("AwaitingValidation", "StockConfirmed", false)]
+    [DataRow(null, "StockConfirmed", true)]
+    public async Task StatusOnTheCard_BindsTheCancel(string? onCard, string atServer, bool cancelled)
+    {
+        var ct = TestContext.CancellationToken;
+        var toServer = new Pipe();
+        var toClient = new Pipe();
+        var cancels = 0;
+        var serverTool = McpServerTool.Create(
+            (RequestContext<CallToolRequestParams> request, int order_id, string reason) =>
+            {
+                if (request.Params?.InputResponses is not { } responses)
+                {
+                    var question = $"Cancel order #7 of Jane Fox: 3 items, $249.97, status {atServer}? Reason: \"late\"";
+                    throw new InputRequiredException(
+                        new Dictionary<string, InputRequest> { ["confirm"] = InputRequest.ForElicitation(Request(message: question)) },
+                        "state");
+                }
+
+                var answer = responses["confirm"].Deserialize(InputResponse.ElicitResultJsonTypeInfo);
+                if (answer is not { IsAccepted: true })
+                {
+                    return "Not cancelled: the user did not confirm.";
+                }
+
+                cancels++;
+                return "cancelled";
+            },
+            new McpServerToolCreateOptions { Name = "cancel_order" });
+        await using var server = McpServer.Create(
+            new StreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream()),
+            new McpServerOptions { ToolCollection = [serverTool] });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var serving = server.RunAsync(stop.Token);
+
+        await using (var client = await McpClient.CreateAsync(
+            new StreamClientTransport(toServer.Writer.AsStream(), toClient.Reader.AsStream()),
+            McpToolSource.ClientOptions(_handler),
+            cancellationToken: ct))
+        {
+            var policy = new ToolPolicy(Options.Create(new AssistantOptions
+            {
+                Roles = new Dictionary<string, string[]> { ["support"] = ["get_order", "cancel_order"] },
+                DestructiveTools = ["cancel_order"],
+            }));
+            var context = new PolicyCallContext("sub-1", "support", "conv-1");
+            var sink = new ApprovingSink(_store);
+            var getOrder = new PolicyFunction(
+                AIFunctionFactory.Create(
+                    (int order_id) => onCard is null ? throw new ArgumentException("no preview") : new { id = order_id, status = onCard },
+                    "get_order"),
+                context, policy, new DenyingApprovalGate(), sink, NullLogger.Instance, 8000);
+            var previews = new DestructivePreviews(
+                new Dictionary<string, PreviewOptions> { ["cancel_order"] = new() { Tool = "get_order", Arguments = new() { ["order_id"] = "order_id" } } },
+                _ => getOrder, TimeSpan.FromSeconds(10), TimeProvider.System, 8000);
+            var function = new PolicyFunction(
+                (await client.ListToolsAsync(cancellationToken: ct)).Single(), context, policy,
+                new StoreApprovalGate(_store, NullLogger<StoreApprovalGate>.Instance), sink, NullLogger.Instance, 8000, previews);
+
+            var result = (await function.InvokeAsync(new() { ["order_id"] = 7, ["reason"] = "late" }, ct))!.ToString()!;
+
+            Assert.AreEqual(cancelled ? 1 : 0, cancels);
+            var outcome = sink.Events.OfType<ToolResultEvent>().Last();
+            Assert.AreEqual(cancelled, outcome.Ok);
+            if (!cancelled)
+            {
+                // The user did press yes, so the server's "did not confirm" must not reach the model or the trace.
+                const string expected =
+                    "Not cancelled: the order status is StockConfirmed, but the card showed AwaitingValidation; ask the user again.";
+                Assert.AreEqual(expected, result);
+                Assert.AreEqual(expected, outcome.Text);
+            }
+        }
+
+        await stop.CancelAsync();
+        try
+        {
+            await serving;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // Stands for the user who presses "Approve" as soon as the card is on the stream.
+    private sealed class ApprovingSink(ApprovalStore store) : IChatEventSink
+    {
+        public List<ChatEvent> Events { get; } = [];
+
+        public ValueTask WriteAsync(ChatEvent e, CancellationToken ct)
+        {
+            Events.Add(e);
+            if (e is ConfirmRequiredEvent card)
+            {
+                Assert.IsTrue(store.TryComplete(card.ApprovalId, "sub-1", approve: true));
+            }
+
+            return ValueTask.CompletedTask;
+        }
     }
 
     // CurrentToolCall is an AsyncLocal: what is set here does not leak out of this async method.
