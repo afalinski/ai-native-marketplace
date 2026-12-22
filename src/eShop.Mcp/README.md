@@ -132,13 +132,13 @@ Action:
 
 - **4. Cancel only through the API.** `cancel_order` never touches the database. It exchanges the caller's token for an Ordering.API token (RFC 8693 token exchange, client `eshop-mcp`, scope `orders`) and calls Ordering.API with it. The domain rules run as normal.
 - **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason.
-- **6. Signed state.** The question carries a `requestState`. It is signed, valid for 5 minutes, and bound to the order id and the reason. An answer without a matching state is refused, with no database read and no API call.
-- **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent.
+- **6. Signed state.** The question carries a `requestState`. It is encrypted and signed, valid for 5 minutes, usable once, and bound to the order id, the reason and the caller who was asked (`sub` and `client_id`). An answer without a matching state is refused, with no database read and no API call.
+- **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent. If it can, but its status differs from the one in the question, the yes is not applied and the server asks again with the new status.
 - **8. Client permission prompt.** `cancel_order` is not in the allow list of `.claude/settings.json`, so the client asks first.
 
 ## Threat model
 
-The model cannot set `inputResponses`. The MCP client sets them, after it has shown the question to the human. The signed state protects against a buggy or malicious client, and against an answer that is attached to the wrong question (another order, or no question at all).
+The model cannot set `inputResponses`. The MCP client sets them, after it has shown the question to the human. The signed state protects against a buggy or malicious client, and against an answer that is attached to the wrong question (another order, another user or client, a question already answered, or no question at all).
 
 Prompt injection is handled by the human. The confirmation dialog shows the exact order and the reason, so the human can see what will happen. The model cannot skip the dialog.
 
@@ -151,6 +151,6 @@ Not covered: a human who confirms without reading, and an attacker who controls 
 - **Data Protection keys are per machine and user.** The default key ring is not shared. On Windows it is kept under `%LOCALAPPDATA%`, so a restart on the same machine keeps the keys. A signed state that comes from another machine or replica is refused. The user asks again. A multi-instance setup needs a shared key ring.
 - **The startup guard does not detect column-only grants.** A role that has INSERT or UPDATE on single columns only would pass the table-level check. The role made by `eval/mcp/create-readonly-role.sql` has SELECT only.
 - **Totals differ from the eShop code.** eShop `Order.GetTotal()` ignores the item discount. `get_order` subtracts it. Only one seeded order (9015) has a discount.
-- **No nonce store.** The same order and reason can be replayed with the same valid state for 5 minutes. The order is re-checked, so a second cancel is blocked by the status.
+- **Used confirmations are remembered in memory.** A restart or a second replica does not know which states were already used. The order is re-checked, so a second cancel of a cancelled order is blocked by its status.
 - **No retry for cancel.** `AddServiceDefaults` gives every HttpClient a retry policy. The Ordering client keeps the timeout and the circuit breaker but has retries switched off for PUT, so one cancel sends one request. A failed call is reported, not retried. Ordering can hide a failed command behind a 500, so the message may only say "Ordering service error". After a timeout the state is unknown: the message says so and tells the user to check with `get_order`.
 - **Local use only.** No TLS on the MCP port, so the token travels over plain HTTP on localhost. The `claude-code` client and its fixed callback port are for development.

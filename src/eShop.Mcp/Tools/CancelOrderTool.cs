@@ -49,8 +49,20 @@ public sealed class CancelOrderTool
     {
         var responses = context.Params?.InputResponses;
 
-        // An answer is only valid together with the state of the question that was asked for this order and reason.
-        if (responses is not null && !_confirmation.Matches(context.Params?.RequestState, order_id, reason))
+        var caller = CancelCaller.From(_http.HttpContext?.User);
+        if (caller is null)
+        {
+            return Error("Not cancelled: the token does not say which user and client are asking.");
+        }
+
+        InputResponse? answer = null;
+        responses?.TryGetValue(ConfirmKey, out answer);
+
+        // An answer is only valid together with the state of the question that this caller was asked for this order
+        // and reason, and only once.
+        var statusAtAsk = string.Empty;
+        if (responses is not null
+            && !_confirmation.TryRedeem(context.Params?.RequestState, order_id, reason, caller, out statusAtAsk))
         {
             return Error("Not cancelled: confirmation is missing or does not match this order.");
         }
@@ -61,7 +73,9 @@ public sealed class CancelOrderTool
             return Error($"Not cancelled: {order.CancelReason}");
         }
 
-        if (responses is null || !responses.TryGetValue(ConfirmKey, out var answer))
+        // A yes for another status is not a yes for this one: ask again and say why.
+        var statusChanged = answer is not null && order.Status != statusAtAsk;
+        if (answer is null || statusChanged)
         {
             // IsMrtrSupported only reflects the protocol version; a client without an elicitation handler still negotiates it.
             if (!server.IsMrtrSupported || server.ClientCapabilities?.Elicitation is null)
@@ -74,7 +88,9 @@ public sealed class CancelOrderTool
                 {
                     [ConfirmKey] = InputRequest.ForElicitation(new ElicitRequestParams
                     {
-                        Message = BuildMessage(order, reason),
+                        Message = statusChanged
+                            ? $"The order status changed from {statusAtAsk} to {order.Status}, so your answer was not applied. {BuildMessage(order, reason)}"
+                            : BuildMessage(order, reason),
                         RequestedSchema = new ElicitRequestParams.RequestSchema
                         {
                             Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>
@@ -84,7 +100,7 @@ public sealed class CancelOrderTool
                         }
                     })
                 },
-                requestState: _confirmation.Protect(order.Id, reason, order.Status));
+                requestState: _confirmation.Protect(order.Id, reason, order.Status, caller));
         }
 
         var result = answer.Deserialize(InputResponse.ElicitResultJsonTypeInfo);

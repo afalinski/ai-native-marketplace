@@ -17,9 +17,11 @@ public static class TestTokens
 
     public static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "test-key" };
 
+    public const string ClientId = "test-client";
+
     public static string Create(string audience, string sub, string? role)
     {
-        var claims = new List<Claim> { new("sub", sub) };
+        var claims = new List<Claim> { new("sub", sub), new("client_id", ClientId) };
         if (role is not null)
         {
             claims.Add(new Claim("role", role));
