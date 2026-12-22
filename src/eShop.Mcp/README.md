@@ -74,7 +74,7 @@ The server requires a token, and Identity.API has no Dynamic Client Registration
    claude mcp login eshop
    ```
 
-4. Sign in on the Identity page in the browser. If Identity asks for consent, choose **Yes, Allow**.
+4. Sign in on the Identity page in the browser. A consent screen then names **Claude Code** and what it asks for: choose **Yes, Allow**. Identity does not remember the answer, so it asks at every sign-in.
 
 | User | Password | Tools |
 | ------ | ---------- | ------- |
@@ -83,7 +83,7 @@ The server requires a token, and Identity.API has no Dynamic Client Registration
 
 The resources and prompts need a token, but no role.
 
-The access token lives 10 minutes, and Claude Code renews it with a refresh token. Identity.API keeps refresh tokens in memory, so after a restart of the AppHost you may have to sign in again. To change the user, clear the authentication in `/mcp` and sign out on `https://localhost:5243`, otherwise the browser session signs in the same user.
+The access token lives 10 minutes, and Claude Code renews it with a refresh token for at most 8 hours; after that you sign in again. Identity.API keeps refresh tokens in memory, so after a restart of the AppHost you may have to sign in again. To change the user, clear the authentication in `/mcp` and sign out on `https://localhost:5243`, otherwise the browser session signs in the same user.
 
 If Claude Code still rejects the certificate (Node.js does not always read the system certificate store), export the public certificate and set `NODE_EXTRA_CA_CERTS` in your own environment before you start Claude Code:
 

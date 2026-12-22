@@ -128,9 +128,10 @@ All costs are client-side estimates from `claude -p`, not bills. Sources: [docs/
 
 - AI review of pull requests in CI does not work yet. The workflow [claude-code-review.yml](.github/workflows/claude-code-review.yml) uses a subscription token, and every run stops on its first request. Since 2026-12-22 it runs only on manual dispatch. The same failure is reported in the open upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) ([E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17)). Pull requests are reviewed locally with `/code-review <PR>`.
 - The assistant was never run with a real Claude model. It was verified end to end in scripted mode. How the Anthropic adapter reports token usage in a stream is unverified; the token budget sums the usage updates, and over-counting fails safe.
+- **The third layer protects the delegated path only.** Ordering.API applies its `CancelOrder` rule to a token with an `act` claim. A token without `act` skips the rule, and Ordering.API (as upstream) checks neither the audience nor who owns the order, so any signed-in user's token, such as the assistant SPA's or Claude Code's, can call `PUT /api/orders/cancel` directly.
 - The MCP comparison (E10) is a pilot with one run per question.
 - Issue #4 (`POST /api/orders` returns 200 when the create fails) is still open: the live run escalated, and the fix was not merged.
-- The MCP server requires a token from Identity.API. Claude Code signs in with a pre-registered development client (`claude-code`, authorization code with PKCE; Identity has no Dynamic Client Registration), and the MCP port has no TLS. The sign-in was tested with an in-process code and PKCE flow, not yet with an interactive Claude Code login. Identity drops the RFC 8707 `resource` parameter for this one client and URL, because Duende rejects it; see [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md). The [demo script](docs/demo/mcp-cancel-order.md) and E10 were run before the server required tokens.
+- The MCP server requires a token from Identity.API. Claude Code signs in with a pre-registered development client (`claude-code`, authorization code with PKCE; Identity has no Dynamic Client Registration), and the MCP port has no TLS. The sign-in was tested with a code and PKCE flow, including the consent screen in a browser, but not yet with an interactive Claude Code login. Identity drops the RFC 8707 `resource` parameter for this one client and URL, because Duende rejects it; see [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md). The [demo script](docs/demo/mcp-cancel-order.md) and E10 were run before the server required tokens.
 - `tests/eShop.Mcp.FunctionalTests` is in `eShop.slnx` but not in `eShop.Web.slnf`, so the "all tests" command and the upstream CI workflow skip it.
 
 ### Upstream artifacts that look like mistakes
@@ -140,7 +141,7 @@ These are for local development only.
 - [src/Identity.API/tempkey.jwk](src/Identity.API/tempkey.jwk) is upstream's developer signing key, committed in upstream's first commit.
 - Upstream seeds the development users `alice` and `bob` with the password `Pass123$`. The `support` user added for the assistant is seeded the same way.
 - Upstream hard-codes the client secret `"secret"` in [Config.cs](src/Identity.API/Configuration/Config.cs) for its own web clients.
-- Upstream sets `RequireHttpsMetadata = false` in its shared authentication defaults and web clients and can run over HTTP. The new MCP server and assistant follow the same setting and listen on plain HTTP.
+- Upstream sets `RequireHttpsMetadata = false` in its shared authentication defaults and web clients. The new MCP server and assistant accept plain HTTP metadata only in Development or from an Identity.API on the same machine. Both still listen on plain HTTP.
 
 ## The original eShop
 
