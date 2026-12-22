@@ -6,6 +6,15 @@ export interface PendingApproval {
   tool: string
   arguments: Record<string, unknown>
   expiresAt: string
+  preview?: ApprovalPreview | null
+}
+
+/** What the host read before it asked (ApprovalPreview in ChatEvents.cs). `data` comes from a tool: untrusted. */
+export interface ApprovalPreview {
+  tool: string
+  ok: boolean
+  data: unknown
+  note: string | null
 }
 
 /** The events of `POST /api/chat`, as the host serializes them (src/eShop.Assistant/Chat/ChatEvents.cs). */
@@ -157,8 +166,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     }
 
     case 'confirm_required': {
-      const { approvalId, tool, arguments: args, expiresAt } = action
-      const pending = { approvalId, tool, arguments: args, expiresAt }
+      const { approvalId, tool, arguments: args, expiresAt, preview } = action
+      const pending = { approvalId, tool, arguments: args, expiresAt, preview }
       return {
         ...state,
         pending,

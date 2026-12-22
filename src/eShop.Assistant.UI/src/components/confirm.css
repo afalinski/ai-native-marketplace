@@ -59,6 +59,14 @@
   background: var(--surface-2);
 }
 
+.confirm .preview-note {
+  padding: 8px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
 .countdown {
   height: 4px;
   overflow: hidden;
