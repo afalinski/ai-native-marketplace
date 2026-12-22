@@ -6,6 +6,11 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 
@@ -47,6 +52,23 @@ public sealed class McpAuthTests : IAsyncLifetime
         }
 
         return await http.SendAsync(request);
+    }
+
+    // Plain HTTP metadata is for local runs only: Development, or an authority on this machine.
+    [Theory]
+    [InlineData("Development", "http://identity.test", false)]
+    [InlineData("Production", "http://localhost:5223", false)]
+    [InlineData("Production", "https://identity.test", true)]
+    public void RequiresHttpsMetadata_OutsideLocalRuns(string environment, string identityUrl, bool expected)
+    {
+        using var factory = _factory.WithWebHostBuilder(b => b
+            .UseEnvironment(environment)
+            .UseSetting("Identity:Url", identityUrl));
+
+        var options = factory.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+
+        Assert.Equal(expected, options.RequireHttpsMetadata);
     }
 
     [Fact]

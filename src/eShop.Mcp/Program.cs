@@ -1,3 +1,4 @@
+using eShop.Mcp;
 using eShop.Mcp.Data;
 using eShop.Mcp.Ordering;
 using eShop.Mcp.Tools;
@@ -6,6 +7,7 @@ using eShop.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 using ModelContextProtocol.AspNetCore.Authentication;
 
@@ -45,10 +47,11 @@ builder.Services
     {
         options.Authority = identityUrl;
         options.Audience = "eshop-mcp";
-        options.RequireHttpsMetadata = false;
+        // Plain HTTP metadata is for local runs only: Development, or an Identity.API on this machine.
+        options.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() || new Uri(identityUrl).IsLoopback);
         options.MapInboundClaims = false;
         options.TokenValidationParameters.ValidateAudience = true;
-        options.TokenValidationParameters.RoleClaimType = "role";
+        options.TokenValidationParameters.RoleClaimType = McpRoles.ClaimType;
     })
     .AddMcp(options =>
     {

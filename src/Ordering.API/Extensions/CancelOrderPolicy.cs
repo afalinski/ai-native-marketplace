@@ -8,6 +8,12 @@ public static class CancelOrderPolicy
 {
     public const string Name = "CancelOrder";
 
+    // Claim types, role and audience of the tokens that Identity.API issues.
+    private const string ActClaim = "act";
+    private const string RoleClaim = "role";
+    private const string SupportRole = "support";
+    private const string OrdersAudience = "orders";
+
     public static void Configure(AuthorizationPolicyBuilder builder)
     {
         builder.RequireAuthenticatedUser();
@@ -16,13 +22,13 @@ public static class CancelOrderPolicy
             var user = context.User;
 
             // Plain user tokens (mobile client) carry no act claim: no extra rule.
-            if (!user.HasClaim(c => c.Type == "act"))
+            if (!user.HasClaim(c => c.Type == ActClaim))
             {
                 return true;
             }
 
-            var isSupport = user.HasClaim(c => (c.Type == "role" || c.Type == ClaimTypes.Role) && c.Value == "support");
-            return isSupport && HasAudience(user, "orders");
+            var isSupport = user.HasClaim(c => (c.Type == RoleClaim || c.Type == ClaimTypes.Role) && c.Value == SupportRole);
+            return isSupport && HasAudience(user, OrdersAudience);
         });
     }
 

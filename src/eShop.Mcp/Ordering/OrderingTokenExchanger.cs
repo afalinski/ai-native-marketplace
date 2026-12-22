@@ -1,3 +1,4 @@
+using IdentityModel;
 using IdentityModel.Client;
 
 using Microsoft.Extensions.Http.Resilience;
@@ -40,7 +41,7 @@ public sealed class OrderingTokenExchanger
                     ClientId = "eshop-mcp",
                     ClientSecret = secret,
                     SubjectToken = subjectToken,
-                    SubjectTokenType = "urn:ietf:params:oauth:token-type:access_token",
+                    SubjectTokenType = OidcConstants.TokenTypeIdentifiers.AccessToken,
                     Scope = "orders"
                 },
                 ct);

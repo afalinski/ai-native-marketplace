@@ -45,7 +45,7 @@ public sealed class OrderTools
         _db = db;
     }
 
-    [Authorize(Roles = "support")]
+    [Authorize(Roles = McpRoles.Support)]
     [McpServerTool(Name = "get_order", ReadOnly = true)]
     [Description("Get one order with its lines, total, whether it can still be cancelled, and what happens next. Use this for any question about a single order id.")]
     public async Task<OrderView> GetOrderAsync(
@@ -85,7 +85,7 @@ public sealed class OrderTools
         return new OrderView(row.Id, row.Status, row.OrderDate, row.BuyerName, lines.Rows, total, canCancel, reason, OrderStatusRules.NextStep(row.Status));
     }
 
-    [Authorize(Roles = "support")]
+    [Authorize(Roles = McpRoles.Support)]
     [McpServerTool(Name = "find_orders", ReadOnly = true)]
     [Description("Find orders by status, buyer name (partial, case-insensitive) or minimum age. Returns newest first. Use this to look orders up when you do not have an id.")]
     public async Task<OrderListResult> FindOrdersAsync(
@@ -122,7 +122,7 @@ public sealed class OrderTools
         return new OrderListResult(result.Rows, result.Truncated);
     }
 
-    [Authorize(Roles = "support")]
+    [Authorize(Roles = McpRoles.Support)]
     [McpServerTool(Name = "find_stuck_orders", ReadOnly = true)]
     [Description("Find orders stuck in the saga: Submitted, AwaitingValidation or StockConfirmed for longer than the threshold, oldest first, each with the step it is waiting for. Paid orders are not stuck (they wait for manual shipping).")]
     public async Task<StuckOrderListResult> FindStuckOrdersAsync(
@@ -149,7 +149,7 @@ public sealed class OrderTools
         return new StuckOrderListResult(orders, result.Truncated);
     }
 
-    [Authorize(Roles = "support")]
+    [Authorize(Roles = McpRoles.Support)]
     [McpServerTool(Name = "get_buyer_summary", ReadOnly = true)]
     [Description("Summarise one buyer: number of orders, total spent (cancelled orders excluded) and last order date. The buyer name is a case-insensitive partial match; if several buyers match, the error lists their names.")]
     public async Task<BuyerSummaryView> GetBuyerSummaryAsync(
