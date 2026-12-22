@@ -64,6 +64,8 @@ export interface ChatState {
   pending: PendingApproval | null
   banner: Banner | null
   busy: boolean
+  /** A tool call came after the last text, so the next text starts a new message. */
+  afterToolCall: boolean
 }
 
 export const initialChatState: ChatState = {
@@ -72,6 +74,7 @@ export const initialChatState: ChatState = {
   pending: null,
   banner: null,
   busy: false,
+  afterToolCall: false,
 }
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
@@ -82,15 +85,16 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         messages: [...state.messages, { role: 'user', text: action.text }],
         banner: null,
         busy: true,
+        afterToolCall: false,
       }
 
     case 'text': {
       const last = state.messages.at(-1)
       const messages: Message[] =
-        last?.role === 'assistant'
+        last?.role === 'assistant' && !state.afterToolCall
           ? [...state.messages.slice(0, -1), { role: 'assistant', text: last.text + action.delta }]
           : [...state.messages, { role: 'assistant', text: action.delta }]
-      return { ...state, messages }
+      return { ...state, messages, afterToolCall: false }
     }
 
     case 'tool_call': {
@@ -100,6 +104,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         trace: [...state.trace, { id, name, arguments: args, decision, layer, ok: null, result: null, results: [] }],
         // The host has decided, so the card is stale (it may have expired without an answer).
         pending: state.pending?.tool === name ? null : state.pending,
+        afterToolCall: true,
       }
     }
 

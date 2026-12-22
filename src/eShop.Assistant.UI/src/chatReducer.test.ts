@@ -120,3 +120,19 @@ describe('chatReducer', () => {
     expect(state).toBe(initialChatState)
   })
 })
+
+describe('chatReducer text after a tool call', () => {
+  it('starts a new assistant message', () => {
+    const state = run(
+      { type: 'user_message', text: 'cancel 5' },
+      { type: 'text', delta: 'Let me ' },
+      { type: 'text', delta: 'check.' },
+      approvedCall,
+      { type: 'tool_result', id: 'c1', ok: true, text: 'done' },
+      { type: 'text', delta: 'Order 5 ' },
+      { type: 'text', delta: 'is cancelled.' },
+    )
+
+    expect(state.messages.map((m) => m.text)).toEqual(['cancel 5', 'Let me check.', 'Order 5 is cancelled.'])
+  })
+})
