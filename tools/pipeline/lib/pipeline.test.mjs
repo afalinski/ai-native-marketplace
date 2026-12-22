@@ -313,3 +313,72 @@ test("build: a change that runs no tests is a failed round, even when the review
   assert.match(readFileSync(path.join(s.workDir, "escalation.md"), "utf8"), /NO TESTS RAN/);
   assert.match(readFileSync(path.join(s.workDir, "report.md"), "utf8"), /Warning: no tests ran .*round failed/);
 });
+
+// A worktree with real files: the implementer changes `code`, then the docs-writer writes `docsWrites`.
+function setupDocs(docsWrites, { buildOk = true, docsOk = true } = {}) {
+  const s = setup({ reviews: [review("APPROVE")] });
+  const code = "src/Ordering.API/Apis/OrdersApi.cs";
+  const changed = new Set();
+  const builds = [];
+  const put = (wt, file, text) => {
+    mkdirSync(path.dirname(path.join(wt, file)), { recursive: true });
+    writeFileSync(path.join(wt, file), text);
+    changed.add(file);
+  };
+  const inner = s.deps.claude;
+  s.deps.claude = async (o) => {
+    const r = await inner(o);
+    if (o.role === "implementer") put(o.cwd, code, "implemented");
+    if (o.role === "docs-writer") for (const [f, text] of Object.entries(docsWrites)) put(o.cwd, f, text);
+    return o.role === "docs-writer" && !docsOk ? { ...r, ok: false, subtype: "error_max_turns" } : r;
+  };
+  s.deps.git.changedFiles = () => [...changed];
+  s.deps.tests.runBuild = () => {
+    builds.push(1);
+    return { ok: buildOk, log: buildOk ? "build ok\n" : "error CS1002\n" };
+  };
+  return { ...s, builds, code };
+}
+
+const escalation = (s) => readFileSync(path.join(s.workDir, "escalation.md"), "utf8");
+const metricsOf = (s) => JSON.parse(readFileSync(path.join(s.workDir, "metrics.json"), "utf8"));
+
+test("build: docs-writer changes only notes -> one more build, then the commit", async () => {
+  const s = setupDocs({ "CLAUDE.md": "note", "docs/architecture/overview.md": "note" });
+  assert.equal(await run(s, ["build", "7"]), 0);
+  assert.equal(s.builds.length, 1);
+  assert.equal(s.commits.length, 1);
+  assert.deepEqual([...s.commits[0].files].sort(), ["CLAUDE.md", "docs/architecture/overview.md", s.code]);
+});
+
+test("build: docs-writer changes nothing -> no extra build", async () => {
+  const s = setupDocs({});
+  assert.equal(await run(s, ["build", "7"]), 0);
+  assert.equal(s.builds.length, 0);
+  assert.equal(s.commits.length, 1);
+});
+
+test("build: docs-writer changes code the implementer already changed -> escalation, no commit", async () => {
+  const s = setupDocs({ "src/Ordering.API/Apis/OrdersApi.cs": "edited after the last test run" });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.commits.length, 0);
+  assert.equal(s.builds.length, 0);
+  assert.match(escalation(s), /Reason: docs-writer changed files outside docs\/ and CLAUDE\.md: src\/Ordering\.API\/Apis\/OrdersApi\.cs/);
+  assert.equal(metricsOf(s).outcome, "escalated");
+  assert.ok(metricsOf(s).interventions.some((i) => i.kind === "escalation"));
+});
+
+test("build: a failed docs-writer run that added a file outside the notes still escalates", async () => {
+  const s = setupDocs({ "tools/x.mjs": "x" }, { docsOk: false });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.commits.length, 0);
+  assert.match(escalation(s), /tools\/x\.mjs/);
+});
+
+test("build: the build after docs-writer fails -> escalation, no commit", async () => {
+  const s = setupDocs({ "CLAUDE.md": "note" }, { buildOk: false });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.commits.length, 0);
+  assert.match(escalation(s), /Reason: build failed after docs-writer/);
+  assert.match(escalation(s), /error CS1002/);
+});

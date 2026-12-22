@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { IMPLEMENTER_ALLOWED_TOOLS, ROLE_LIMITS, costDelta } from "./claude.mjs";
 import { mapTestProjects } from "./testrun.mjs";
+import { isDocs } from "./git.mjs";
 import { renderReviewMd, runRounds } from "./loop.mjs";
 import { renderReport } from "./report.mjs";
 import { addIntervention, readInterventions, roleEntry, sha256, workDirFor } from "./workdir.mjs";
@@ -246,16 +247,26 @@ ${fix}`;
     return metrics;
   };
 
-  if (result.outcome !== "success") {
-    write(path.join(workDir, "escalation.md"), escalationMd({ result, lastTests, lastReview: lastVerdict, implementerLast: lastImplementerMessage(workDir, lastImplementer?.round, lastImplementer?.text) }));
-    addIntervention(workDir, "escalation", `${result.reason} after ${result.rounds} round(s)`);
+  const escalate = (reason, testsResult = lastTests) => {
+    write(path.join(workDir, "escalation.md"), escalationMd({ result: { ...result, reason }, lastTests: testsResult, lastReview: lastVerdict, implementerLast: lastImplementerMessage(workDir, lastImplementer?.round, lastImplementer?.text) }));
+    addIntervention(workDir, "escalation", `${reason} after ${result.rounds} round(s)`);
     finish("escalated");
-    log(`escalated (${result.reason}) after ${result.rounds} round(s); see ${path.join(workDir, "escalation.md")}`);
+    log(`escalated (${reason}) after ${result.rounds} round(s); see ${path.join(workDir, "escalation.md")}`);
     return 2;
-  }
+  };
+
+  if (result.outcome !== "success") return escalate(result.reason);
 
   // docs-writer: a failure is recorded, never fatal.
   write(path.join(workDir, "diff.patch"), git.diffPatch(wt, base));
+  // Content hash of every changed path, to tell what the docs-writer touched: it may also edit a file
+  // that the implementer had already changed. A deleted file has the hash null.
+  const snapshot = () => new Map(git.changedFiles(wt).map((f) => {
+    const p = path.join(wt, f);
+    return [f, existsSync(p) ? sha256(readFileSync(p)) : null];
+  }));
+  git.restoreLineEndingOnly(wt);
+  const tested = snapshot();
   try {
     const d = await callRole("docs-writer", 0, {
       prompt: `Work directory (absolute): ${workDir}\nFinal diff: ${path.join(workDir, "diff.patch")}\nUpdate only the notes this diff makes wrong.`,
@@ -268,7 +279,18 @@ ${fix}`;
     addIntervention(workDir, "docs-failed", String(e.message ?? e));
   }
 
+  // Nothing reviews or tests the tree after this point, so only notes may differ from the tested one.
   git.restoreLineEndingOnly(wt);
+  const after = snapshot();
+  const byDocsWriter = [...new Set([...tested.keys(), ...after.keys()])].filter((f) => tested.get(f) !== after.get(f));
+  const outside = byDocsWriter.filter((f) => !isDocs(f));
+  if (outside.length) return escalate(`docs-writer changed files outside docs/ and CLAUDE.md: ${outside.join(", ")}`);
+  if (byDocsWriter.length) {
+    const rebuilt = tests.runBuild(wt);
+    git.restoreLineEndingOnly(wt);
+    if (!rebuilt.ok) return escalate("build failed after docs-writer", { green: false, log: rebuilt.log });
+  }
+
   const files = git.changedFiles(wt);
   if (files.length) git.commitByName(wt, files, `${issueTitle}\n\nCloses #${n}`);
   else log("no changed files to commit");
