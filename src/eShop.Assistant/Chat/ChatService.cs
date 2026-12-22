@@ -41,7 +41,11 @@ public sealed class ChatService(
             var source = await toolSource.GetToolsAsync(user, ct);
             var allowed = new List<AITool>();
             var hidden = new List<AITool>();
-            foreach (var tool in source)
+            // The server does not list tools the user may not call. Without a placeholder, a call to one would be
+            // rejected as an unknown function, with no trace event and no audit line.
+            var listed = source.Select(t => t.Name).ToHashSet();
+            var missing = policy.KnownTools().Where(name => !listed.Contains(name)).Select(name => new UnavailableFunction(name));
+            foreach (var tool in source.Concat(missing))
             {
                 var wrapped = new PolicyFunction(tool, context, policy, gate, sink, logger, _options.ToolResultMaxChars);
                 (allowedNames.Contains(tool.Name) ? allowed : hidden).Add(wrapped);

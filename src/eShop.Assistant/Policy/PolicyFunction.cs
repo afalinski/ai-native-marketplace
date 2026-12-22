@@ -35,6 +35,12 @@ public sealed class PolicyFunction(
             return await DenyAsync(id, args, "host", $"denied: {Name} is not allowed for role {context.Role}", cancellationToken);
         }
 
+        // Nothing can run, so there is nothing to ask the user to approve.
+        if (decision == PolicyDecision.NeedsApproval && InnerFunction is UnavailableFunction)
+        {
+            decision = PolicyDecision.Allowed;
+        }
+
         if (decision == PolicyDecision.NeedsApproval)
         {
             var approved = await gate.RequestAsync(context, id, Name, args, sink, cancellationToken);

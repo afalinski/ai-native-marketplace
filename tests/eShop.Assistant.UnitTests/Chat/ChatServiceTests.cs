@@ -8,6 +8,7 @@ using eShop.Assistant.Policy;
 using eShop.Assistant.Prompts;
 using eShop.Assistant.Tools;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -51,6 +52,45 @@ public class ChatServiceTests
         },
         DestructiveTools = ["cancel_order"],
     };
+
+    private sealed class ListLogger : ILogger<ChatService>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Lines.Add(formatter(state, exception));
+    }
+
+    // The allowlist of the spec: most of these names are missing from the fake tool sources below.
+    private static readonly AssistantOptions FullAllowlist = new()
+    {
+        MaxModelCalls = 8,
+        TokenBudget = 30_000,
+        MaxOutputTokens = 1024,
+        HistoryMessages = 20,
+        ToolResultMaxChars = 8000,
+        Roles = new Dictionary<string, string[]>
+        {
+            ["support"] = ["search_catalog", "get_order", "find_stuck_orders", "cancel_order"],
+            ["customer"] = ["search_catalog"],
+        },
+        DestructiveTools = ["cancel_order"],
+    };
+
+    private static ChatService CreateWithFullAllowlist(IChatClient client, ILogger<ChatService> logger, params AIFunction[] tools)
+    {
+        var o = Options.Create(FullAllowlist);
+        return new ChatService(client, new FakeTools(tools), new ToolPolicy(o), new SystemPromptBuilder(),
+            new ConversationStore(o), new DenyingApprovalGate(), o, logger);
+    }
+
+    private static List<string?> ToolResults(ScriptedChatClient client) =>
+        client.Requests[^1].SelectMany(m => m.Contents).OfType<FunctionResultContent>()
+            .Select(r => r.Result?.ToString()).ToList();
 
     internal static ClaimsPrincipal User(string sub, bool support = false)
     {
@@ -245,5 +285,76 @@ public class ChatServiceTests
             () => service.RunAsync(User("alice"), id, "hi", new ListSink(), TestContext.CancellationToken));
 
         Assert.IsEmpty(client.Requests);
+    }
+
+    [TestMethod]
+    public async Task CustomerHiddenByServer_CallDeniedAndAudited()
+    {
+        var calls = 0;
+        var client = new ScriptedChatClient(
+        [
+            ScriptedTurn.Call("find_stuck_orders", NoArgs),
+            ScriptedTurn.Call("cancel_order", NoArgs),
+            ScriptedTurn.Say("sorry"),
+        ]);
+        var logger = new ListLogger();
+        var service = CreateWithFullAllowlist(client, logger, Tool("search_catalog", () => calls++));
+        var sink = new ListSink();
+
+        await service.RunAsync(User("alice"), null, "cancel stuck orders", sink, TestContext.CancellationToken);
+
+        Assert.AreEqual(0, calls);
+        var events = sink.Events.OfType<ToolCallEvent>().ToList();
+        CollectionAssert.AreEqual(new[] { "find_stuck_orders", "cancel_order" }, events.Select(e => e.Name).ToArray());
+        Assert.IsTrue(events.All(e => e.Decision == "denied" && e.Layer == "host"));
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "denied: find_stuck_orders is not allowed for role customer",
+                "denied: cancel_order is not allowed for role customer",
+            },
+            ToolResults(client));
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "ToolCall alice customer find_stuck_orders Denied",
+                "ToolCall alice customer cancel_order Denied",
+            },
+            logger.Lines);
+        CollectionAssert.AreEqual(new[] { "search_catalog" }, client.Options[0]!.Tools!.Select(t => t.Name).ToArray());
+    }
+
+    [TestMethod]
+    public async Task SupportToolMissingFromServer_ReportsUnavailable()
+    {
+        var calls = 0;
+        var client = new ScriptedChatClient([ScriptedTurn.Call("get_order", NoArgs), ScriptedTurn.Say("sorry")]);
+        var service = CreateWithFullAllowlist(client, NullLogger<ChatService>.Instance, Tool("search_catalog", () => calls++));
+        var sink = new ListSink();
+
+        await service.RunAsync(User("bob", support: true), null, "show order", sink, TestContext.CancellationToken);
+
+        Assert.AreEqual(0, calls);
+        Assert.IsEmpty(sink.Events.OfType<ErrorEvent>().ToList());
+        var result = sink.Events.OfType<ToolResultEvent>().Single();
+        Assert.IsFalse(result.Ok);
+        Assert.AreEqual("error: get_order is not available", result.Text);
+        CollectionAssert.AreEqual(new[] { "error: get_order is not available" }, ToolResults(client));
+    }
+
+    [TestMethod]
+    public async Task SupportDestructiveToolMissingFromServer_AsksNoApproval()
+    {
+        var client = new ScriptedChatClient([ScriptedTurn.Call("cancel_order", NoArgs), ScriptedTurn.Say("sorry")]);
+        var service = CreateWithFullAllowlist(client, NullLogger<ChatService>.Instance, Tool("search_catalog"));
+        var sink = new ListSink();
+
+        // The gate of this service denies everything, so an approval request would show as a denial.
+        await service.RunAsync(User("bob", support: true), null, "cancel", sink, TestContext.CancellationToken);
+
+        Assert.IsNull(sink.Events.OfType<ToolCallEvent>().Single().Layer);
+        var result = sink.Events.OfType<ToolResultEvent>().Single();
+        Assert.IsFalse(result.Ok);
+        Assert.AreEqual("error: cancel_order is not available", result.Text);
     }
 }

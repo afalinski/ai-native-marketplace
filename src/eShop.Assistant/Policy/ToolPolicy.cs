@@ -18,6 +18,9 @@ public sealed class ToolPolicy(IOptions<AssistantOptions> options)
     public IReadOnlyList<string> AllowedTools(string role) =>
         _options.Roles.TryGetValue(role, out var tools) ? tools : [];
 
+    /// <summary>Every tool that at least one role may call.</summary>
+    public IReadOnlyList<string> KnownTools() => _options.Roles.Values.SelectMany(tools => tools).Distinct().ToList();
+
     public PolicyDecision Check(string role, string toolName)
     {
         if (!AllowedTools(role).Contains(toolName))
