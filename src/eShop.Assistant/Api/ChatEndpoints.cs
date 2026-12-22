@@ -43,14 +43,20 @@ public static class ChatEndpoints
 
         var response = http.Response;
         var sink = new SseChatEventSink(response);
-        var conversationId = string.IsNullOrEmpty(request.ConversationId)
-            ? Guid.NewGuid().ToString("N")
-            : request.ConversationId;
+        string conversationId;
+        try
+        {
+            conversationId = ConversationStore.ResolveId(request.ConversationId);
+        }
+        catch (ArgumentException)
+        {
+            return Results.BadRequest(new { error = "The conversation id is not valid." });
+        }
 
         try
         {
-            // The header is set before the first event. ChatService validates the user and the
-            // conversation id before it writes anything, so a failure here still returns a plain status.
+            // The header is set before the first event. ChatService validates the user before it writes
+            // anything, so a failure here still returns a plain status.
             response.Headers[ConversationIdHeader] = conversationId;
             await chat.RunAsync(http.User, conversationId, request.Message, sink, ct);
         }
@@ -58,11 +64,6 @@ public static class ChatEndpoints
         {
             response.Headers.Remove(ConversationIdHeader);
             return Results.Unauthorized();
-        }
-        catch (ArgumentException) when (!sink.Started)
-        {
-            response.Headers.Remove(ConversationIdHeader);
-            return Results.BadRequest(new { error = "The conversation id is not valid." });
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

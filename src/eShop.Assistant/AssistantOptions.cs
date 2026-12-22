@@ -37,6 +37,13 @@ public sealed class AssistantOptions
     [Range(1, 3600)]
     public int ApprovalTimeoutSeconds { get; set; }
 
+    /// <summary>Conversations are kept in memory, so both their number per user and their idle life are bounded.</summary>
+    [Range(1, 1000)]
+    public int MaxConversationsPerUser { get; set; } = 20;
+
+    [Range(1, 1440)]
+    public int ConversationIdleMinutes { get; set; } = 120;
+
     public Dictionary<string, string[]> Roles { get; set; } = [];
     public string[] DestructiveTools { get; set; } = [];
     public string? AnthropicApiKey { get; set; }
