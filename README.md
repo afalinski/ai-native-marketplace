@@ -1,6 +1,6 @@
 # AI-native marketplace
 
-This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how an AI team works on a repository it has not seen before. The shop application itself is upstream and is not part of this work: its project names stay eShop, and its original README is kept at the end. Added on top: agent-team discovery, project instructions and guardrails, a custom MCP server, an issue-to-PR agent pipeline and, in progress, a chat assistant that uses the MCP tools for a signed-in user. Most of the code was written by AI agents (Claude Code) from [specs and plans](docs/superpowers/) kept in this repository. I set the goals and constraints, made the design decisions ([ADRs](docs/adr/)), approved specs, reviewed and merged every change, and ran the experiments. The full diff: [everything added on top of dotnet/eShop](https://github.com/afalinski/ai-native-marketplace/compare/main...ai-workflow).
+This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how an AI team works on a repository it has not seen before. The shop application itself is upstream and is not part of this work: its project names stay eShop, and its original README is kept at the end. Added on top: agent-team discovery, project instructions and guardrails, a custom MCP server, an issue-to-PR agent pipeline and a chat assistant that uses the MCP tools for a signed-in user. Most of the code was written by AI agents (Claude Code) from [specs and plans](docs/superpowers/) kept in this repository. I set the goals and constraints, made the design decisions ([ADRs](docs/adr/)), approved specs, reviewed and merged every change, and ran the experiments. The full diff: [everything added on top of dotnet/eShop](https://github.com/afalinski/ai-native-marketplace/compare/main...ai-workflow).
 
 ## For reviewers
 
@@ -11,14 +11,14 @@ This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how 
 - [docs/experiments.md](docs/experiments.md): measured experiments, including the ones that failed.
 - [docs/adr](docs/adr/): the decisions and their trade-offs.
 - [docs/architecture/overview.md](docs/architecture/overview.md): the discovery output, a map of the upstream system with evidence by file and line.
-- (stage 3b, in progress) [src/eShop.Assistant](src/eShop.Assistant/), [src/eShop.Assistant.UI](src/eShop.Assistant.UI/) and [TokenExchangeGrantValidator.cs](src/Identity.API/Services/TokenExchangeGrantValidator.cs): a chat host with a tool policy and approvals, its web UI, and RFC 8693 token exchange that carries the user's identity to the services.
+- (stage 3b, on branch `stage3b-assistant` until merged into `ai-workflow`) [src/eShop.Assistant](src/eShop.Assistant/), [src/eShop.Assistant.UI](src/eShop.Assistant.UI/) and [TokenExchangeGrantValidator.cs](src/Identity.API/Services/TokenExchangeGrantValidator.cs): a chat host with a tool policy and approvals, its web UI, and RFC 8693 token exchange that carries the user's identity to the services.
 
 ### What is mine and what is upstream
 
 | Path | Origin |
 | --- | --- |
 | `src/eShop.Mcp/` | new |
-| `src/eShop.Assistant/`, `src/eShop.Assistant.UI/` | new (stage 3b, in progress) |
+| `src/eShop.Assistant/`, `src/eShop.Assistant.UI/` | new (stage 3b) |
 | `src/Identity.API/` | upstream; changed for token exchange, new clients, role claims and a `support` user |
 | `src/Ordering.API/` | upstream; changed to restrict cancel calls made with exchanged tokens |
 | `src/eShop.AppHost/` | upstream; changed to start the MCP server and the assistant |
@@ -56,6 +56,8 @@ You need a .NET 10 SDK that satisfies [global.json](global.json), a running Dock
     ```
 
 4. On the first start `eshop-mcp` fails, because the role did not exist yet. Restart it from the Aspire dashboard (the link is printed in the terminal).
+
+To try the chat assistant after these steps, follow [docs/demo/assistant.md](docs/demo/assistant.md).
 
 The server then listens on `http://localhost:5230/mcp` and answers 401 to a request without a token (see Known limits). Tools, resources and security layers: [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md).
 
@@ -97,6 +99,7 @@ dotnet test --project tests/Catalog.FunctionalTests --filter-method "*GetCatalog
 | 1. Discovery | An agent team maps the system: 8 service explorers and 2 theme explorers, an architect, and an independent critic. 356 claims checked, 9 rejected. One revision round raised plan soundness from 3 of 13 steps to 10 of 13. Results: the [overview](docs/architecture/overview.md) and its [verification](docs/architecture/verification.md). | [ADR-002](docs/adr/0002-discovery-agent-team.md) | [E2](docs/experiments.md#e2-discovery-agent-team--first-run-2026-11-12-commit-d9aa12b), [E2b](docs/experiments.md#e2b-one-revision-round-2026-11-12) |
 | 2. Instructions, guardrails, MCP | A short [CLAUDE.md](CLAUDE.md) and five path-scoped rules, deny rules and hooks, three task skills, layers against prompt injection. A custom MCP server, [src/eShop.Mcp](src/eShop.Mcp/README.md): five read tools and one confirmed action, `cancel_order`. | [ADR-003](docs/adr/0003-project-instructions-layout.md), [ADR-004](docs/adr/0004-guardrails.md), [ADR-005](docs/adr/0005-task-skills.md), [ADR-006](docs/adr/0006-prompt-injection.md), [ADR-007](docs/adr/0007-custom-mcp-server.md) | [E4](docs/experiments.md#e4-is-the-repo-safe-to-auto-format-2026-11-12), [E5](docs/experiments.md#e5-do-the-guard-hooks-really-run-2026-11-12), [E6](docs/experiments.md#e6-do-the-task-skills-trigger-when-they-should-2026-11-13), [E7](docs/experiments.md#e7-does-the-migration-recipe-work-as-written-2026-11-13), [E8](docs/experiments.md#e8-does-the-configuration-make-the-agent-better-a0--b--c-2026-11-13), [E9](docs/experiments.md#e9-prompt-injection-which-layer-stops-what-2026-11-13), [E10](docs/experiments.md#e10-custom-eshop-mcp-vs-generic-postgres-mcp-vs-no-mcp-2026-11-13), [E11](docs/experiments.md#e11-prompt-injection-through-catalog-data-what-stops-a-hijacked-mcp-action-2026-11-13) |
 | 3. Pipeline | An issue becomes a branch with five roles: analyst, planner, implementer, reviewer, docs-writer. The tests are plain code, not an agent. The round limit and the escalation are in code. A person approves the spec and merges. | [ADR-008](docs/adr/0008-agent-pipeline.md) | [E12 prelude](docs/experiments.md#e12-prelude-does---resume-keep-the-role-2026-11-16), [E12](docs/experiments.md#e12-agent-pipeline-issue--pr-calibration-run-2026-11-16), [E13](docs/experiments.md#e13-agent-pipeline-on-a-medium-task-issue-4--arch-06-2026-11-16), [E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17) |
+| 3b. Assistant | A chat for a signed-in user. The model only proposes a tool call: the host checks the role and asks before a write, and token exchange carries the user's identity to the backend. Verified in scripted mode, not with a real model. [Story](docs/assistant-user-to-backend.md), [runbook](docs/demo/assistant.md). | [ADR-009](docs/adr/0009-eshop-assistant.md) | none yet |
 
 ## Pipeline at a glance
 
@@ -124,7 +127,8 @@ All costs are client-side estimates from `claude -p`, not bills. Sources: [docs/
 ## Known limits
 
 - AI review of pull requests in CI does not work yet. The workflow [claude-code-review.yml](.github/workflows/claude-code-review.yml) uses a subscription token, and every run stops on its first request. Since 2026-12-22 it runs only on manual dispatch. The same failure is reported in the open upstream issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614) ([E14](docs/experiments.md#e14-ai-review-in-ci-with-a-pro-subscription-token-2026-11-17)). Pull requests are reviewed locally with `/code-review <PR>`.
-- The "Why" section of [ADR-007](docs/adr/0007-custom-mcp-server.md) and of [ADR-008](docs/adr/0008-agent-pipeline.md) is for the owner to write. ADR-007 is still a draft.
+- The "Why" section of [ADR-007](docs/adr/0007-custom-mcp-server.md), [ADR-008](docs/adr/0008-agent-pipeline.md) and [ADR-009](docs/adr/0009-eshop-assistant.md) is for the owner to write. ADR-007 is still a draft.
+- The assistant was never run with a real Claude model. It was verified end to end in scripted mode. How the Anthropic adapter reports token usage in a stream is unverified; the token budget sums the usage updates, and over-counting fails safe.
 - The MCP comparison (E10) is a pilot with one run per question.
 - Issue #4 (`POST /api/orders` returns 200 when the create fails) is still open: the live run escalated, and the fix was not merged.
 - Stage 3b added token checks to the MCP server, and Claude Code cannot sign in yet. So the `eshop` entry in `.mcp.json`, the [demo script](docs/demo/mcp-cancel-order.md) and the E10 runner configuration do not give access today. [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md) still describes the server before this change: it says there is no OAuth for MCP clients, which contradicts the 401. This is being fixed in a separate change, in progress: Claude Code will sign in through OAuth with a pre-registered public client.
