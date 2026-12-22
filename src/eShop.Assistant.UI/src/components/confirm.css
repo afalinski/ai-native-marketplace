@@ -1,0 +1,91 @@
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 32rem;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: var(--shadow-m);
+}
+
+.confirm h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.067rem;
+  line-height: 1.4;
+}
+
+.confirm h2 .icon {
+  color: var(--danger);
+}
+
+.confirm dl {
+  display: grid;
+  gap: 4px;
+}
+
+.confirm dl > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 12px;
+}
+
+.confirm dt {
+  color: var(--text-muted);
+  text-transform: capitalize;
+}
+
+.confirm dd {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.confirm summary {
+  color: var(--text-muted);
+  font-size: 0.867rem;
+  cursor: pointer;
+}
+
+.confirm pre {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}
+
+.countdown {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.countdown div {
+  height: 100%;
+  background: var(--warning);
+  transition: width 1s linear;
+}
+
+.countdown-text {
+  margin-top: -6px;
+  color: var(--text-muted);
+  font-size: 0.867rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The card takes the focus itself, so show where Enter would go, also after a mouse click. */
+.confirm .button:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

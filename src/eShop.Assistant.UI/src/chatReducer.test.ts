@@ -136,3 +136,44 @@ describe('chatReducer text after a tool call', () => {
     expect(state.messages.map((m) => m.text)).toEqual(['cancel 5', 'Let me check.', 'Order 5 is cancelled.'])
   })
 })
+
+describe('chatReducer positions and confirmations', () => {
+  const outcome = (...actions: ChatAction[]) => run(...actions).confirmations.map((c) => c.outcome)
+  const denied: ChatAction = { ...approvedCall, decision: 'denied', layer: 'approval' }
+
+  it('keeps where a tool call happened among the messages', () => {
+    const state = run(
+      { type: 'user_message', text: 'cancel 5' },
+      { type: 'text', delta: 'Checking.' },
+      confirm,
+      approvedCall,
+      { type: 'text', delta: 'Done.' },
+    )
+
+    expect(state.confirmations[0]).toMatchObject({ after: 2, seq: 0 })
+    expect(state.trace[0]).toMatchObject({ after: 2, seq: 1 })
+  })
+
+  it.each([
+    [true, 'approved'],
+    [false, 'rejected'],
+  ] as const)('keeps the answer %s of a confirmation', (approve, expected) => {
+    expect(outcome(confirm, { type: 'approval_sent', approvalId: 'a1', approve })).toEqual([expected])
+  })
+
+  it('keeps the answer when the tool call overtakes it', () => {
+    expect(outcome(confirm, denied, { type: 'approval_sent', approvalId: 'a1', approve: false })).toEqual(['rejected'])
+  })
+
+  it('marks a confirmation the host denied without an answer as expired', () => {
+    expect(outcome(confirm, denied)).toEqual(['expired'])
+  })
+
+  it('marks an unanswered confirmation as closed when the turn ends', () => {
+    expect(outcome(confirm, { type: 'done' })).toEqual(['closed'])
+  })
+
+  it('dismiss_banner clears the banner', () => {
+    expect(run({ type: 'error', message: 'boom' }, { type: 'dismiss_banner' }).banner).toBeNull()
+  })
+})

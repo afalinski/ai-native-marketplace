@@ -29,6 +29,6 @@ describe('App', () => {
 
     render(<App />)
 
-    expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign in with eShop Identity' })).toBeTruthy()
   })
 })

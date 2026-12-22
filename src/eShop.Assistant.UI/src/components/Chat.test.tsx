@@ -22,7 +22,7 @@ describe('Chat', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     render(<Chat token="secret-token" onUnauthorized={() => {}} />)
-    expect(await screen.findByText(/SCRIPTED demo mode/)).toBeTruthy()
+    expect(await screen.findByText(/Demo mode · scripted/)).toBeTruthy()
 
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'cancel 5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
@@ -33,8 +33,8 @@ describe('Chat', () => {
         ...{ approvalId: 'a1', tool: 'cancel_order', arguments: {}, expiresAt: '2999-01-01T00:00:00Z' },
       }),
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Yes' }))
-    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull())
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel order' })).toBeNull())
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/approvals/a1')
 
     // The stream ends without `done`: the user is told, and can write again.
@@ -63,7 +63,7 @@ describe('Chat', () => {
     const view = render(<Chat token="t" onUnauthorized={() => {}} />)
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'cancel 5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    const yes = await screen.findByRole<HTMLButtonElement>('button', { name: 'Yes' })
+    const yes = await screen.findByRole<HTMLButtonElement>('button', { name: 'Cancel order' })
     return { ...view, yes, signal: () => signal }
   }
 
@@ -77,11 +77,11 @@ describe('Chat', () => {
     fireEvent.click(yes)
     expect((await screen.findByRole('alert')).textContent).toContain('Please try again')
     await vi.waitFor(() => expect(yes.disabled).toBe(false))
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'No' }).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Keep order' }).disabled).toBe(false)
 
     approval.mockImplementation(async () => new Response(null, { status: 204 }))
     fireEvent.click(yes)
-    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull())
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel order' })).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

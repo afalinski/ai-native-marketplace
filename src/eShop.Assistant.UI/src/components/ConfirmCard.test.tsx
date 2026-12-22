@@ -11,7 +11,7 @@ const approval: PendingApproval = {
   expiresAt: '2026-12-22T12:05:00+00:00',
 }
 
-const button = (name: 'Yes' | 'No') => screen.getByRole<HTMLButtonElement>('button', { name })
+const button = (name: 'Cancel order' | 'Keep order') => screen.getByRole<HTMLButtonElement>('button', { name })
 
 describe('ConfirmCard', () => {
   beforeEach(() => {
@@ -33,19 +33,42 @@ describe('ConfirmCard', () => {
   })
 
   it.each([
-    ['Yes', true],
-    ['No', false],
+    ['Cancel order', true],
+    ['Keep order', false],
   ] as const)('%s answers %s once and disables both buttons', (name, approve) => {
     const onAnswer = vi.fn()
     render(<ConfirmCard approval={approval} onAnswer={onAnswer} />)
 
     fireEvent.click(button(name))
-    fireEvent.click(button('Yes'))
-    fireEvent.click(button('No'))
+    fireEvent.click(button('Cancel order'))
+    fireEvent.click(button('Keep order'))
 
     expect(onAnswer.mock.calls).toEqual([[approve]])
-    expect(button('Yes').disabled).toBe(true)
-    expect(button('No').disabled).toBe(true)
+    expect(button('Cancel order').disabled).toBe(true)
+    expect(button('Keep order').disabled).toBe(true)
+  })
+
+  it('titles the card with the order and lists the arguments', () => {
+    render(<ConfirmCard approval={approval} onAnswer={() => {}} />)
+
+    expect(screen.getByRole('heading').textContent).toBe('Confirm: Cancel order #5')
+    expect(screen.getAllByRole('definition').map((node) => node.textContent)).toEqual(['5', 'duplicate'])
+  })
+
+  it('shrinks the countdown bar with the time left', () => {
+    render(<ConfirmCard approval={approval} onAnswer={() => {}} />)
+    const bar = screen.getByRole('progressbar')
+    expect(bar.getAttribute('aria-valuenow')).toBe('100')
+
+    act(() => void vi.advanceTimersByTime(150_000))
+
+    expect(bar.getAttribute('aria-valuenow')).toBe('50')
+  })
+
+  it('puts the keyboard focus on the safe answer', () => {
+    render(<ConfirmCard approval={approval} onAnswer={() => {}} />)
+
+    expect(document.activeElement).toBe(button('Keep order'))
   })
 
   it('counts down and disables both buttons at the expiry', () => {
@@ -54,14 +77,14 @@ describe('ConfirmCard', () => {
 
     act(() => void vi.advanceTimersByTime(61_000))
     expect(container.textContent).toContain('3:59')
-    expect(button('Yes').disabled).toBe(false)
+    expect(button('Cancel order').disabled).toBe(false)
 
     act(() => void vi.advanceTimersByTime(239_000))
     expect(container.textContent).toContain('expired')
-    expect(button('Yes').disabled).toBe(true)
-    expect(button('No').disabled).toBe(true)
+    expect(button('Cancel order').disabled).toBe(true)
+    expect(button('Keep order').disabled).toBe(true)
 
-    fireEvent.click(button('Yes'))
+    fireEvent.click(button('Cancel order'))
     expect(onAnswer).not.toHaveBeenCalled()
   })
 })

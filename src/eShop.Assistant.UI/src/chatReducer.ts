@@ -28,7 +28,8 @@ export type ChatEvent =
 export type ChatAction =
   | ChatEvent
   | { type: 'user_message'; text: string }
-  | { type: 'approval_sent'; approvalId: string }
+  | { type: 'approval_sent'; approvalId: string; approve?: boolean }
+  | { type: 'dismiss_banner' }
 
 export interface Message {
   role: 'user' | 'assistant'
@@ -40,7 +41,20 @@ export interface ToolResult {
   text: string
 }
 
-export interface TraceEntry {
+/** Where something happened in the conversation: after `after` messages, ordered by `seq` among tool activity. */
+export interface Position {
+  after: number
+  seq: number
+}
+
+export type ConfirmationOutcome = 'approved' | 'rejected' | 'expired' | 'closed'
+
+export interface Confirmation extends PendingApproval, Position {
+  /** Null while the card waits for an answer. */
+  outcome: ConfirmationOutcome | null
+}
+
+export interface TraceEntry extends Position {
   id: string
   name: string
   arguments: Record<string, unknown>
@@ -62,6 +76,8 @@ export interface ChatState {
   messages: Message[]
   trace: TraceEntry[]
   pending: PendingApproval | null
+  /** Every confirmation asked so far, so that an answered one stays in the conversation. */
+  confirmations: Confirmation[]
   banner: Banner | null
   busy: boolean
   /** A tool call came after the last text, so the next text starts a new message. */
@@ -72,10 +88,20 @@ export const initialChatState: ChatState = {
   messages: [],
   trace: [],
   pending: null,
+  confirmations: [],
   banner: null,
   busy: false,
   afterToolCall: false,
 }
+
+const position = (state: ChatState): Position => ({
+  after: state.messages.length,
+  seq: state.trace.length + state.confirmations.length,
+})
+
+/** Gives the waiting confirmation its outcome; one that has an outcome keeps it. */
+const settle = (confirmations: Confirmation[], outcome: ConfirmationOutcome) =>
+  confirmations.map((c) => (c.outcome ? c : { ...c, outcome }))
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
@@ -99,11 +125,16 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
 
     case 'tool_call': {
       const { id, name, arguments: args, decision, layer } = action
+      const entry = { id, name, arguments: args, decision, layer, ok: null, result: null, results: [], ...position(state) }
+      // The host has decided, so the card is stale (it may have expired without an answer).
+      const decided = state.pending?.tool === name
       return {
         ...state,
-        trace: [...state.trace, { id, name, arguments: args, decision, layer, ok: null, result: null, results: [] }],
-        // The host has decided, so the card is stale (it may have expired without an answer).
-        pending: state.pending?.tool === name ? null : state.pending,
+        trace: [...state.trace, entry],
+        pending: decided ? null : state.pending,
+        confirmations: decided
+          ? settle(state.confirmations, decision === 'denied' ? 'expired' : 'approved')
+          : state.confirmations,
         afterToolCall: true,
       }
     }
@@ -123,11 +154,27 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
 
     case 'confirm_required': {
       const { approvalId, tool, arguments: args, expiresAt } = action
-      return { ...state, pending: { approvalId, tool, arguments: args, expiresAt } }
+      const pending = { approvalId, tool, arguments: args, expiresAt }
+      return {
+        ...state,
+        pending,
+        confirmations: [...settle(state.confirmations, 'closed'), { ...pending, ...position(state), outcome: null }],
+      }
     }
 
-    case 'approval_sent':
-      return state.pending?.approvalId === action.approvalId ? { ...state, pending: null, banner: null } : state
+    case 'approval_sent': {
+      // The user's answer wins over what was inferred: the host's tool_call can arrive before the POST returns.
+      const outcome = action.approve === undefined ? 'closed' : action.approve ? 'approved' : 'rejected'
+      const confirmations = state.confirmations.map((c) =>
+        c.approvalId === action.approvalId ? { ...c, outcome: outcome as ConfirmationOutcome } : c,
+      )
+      return state.pending?.approvalId === action.approvalId
+        ? { ...state, confirmations, pending: null, banner: null }
+        : { ...state, confirmations }
+    }
+
+    case 'dismiss_banner':
+      return { ...state, banner: null }
 
     case 'limit_reached':
       return { ...state, banner: { kind: 'limit', text: action.limit } }
@@ -136,7 +183,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return { ...state, banner: { kind: 'error', text: action.message } }
 
     case 'done':
-      return { ...state, busy: false, pending: null }
+      return { ...state, busy: false, pending: null, confirmations: settle(state.confirmations, 'closed') }
 
     default:
       return state

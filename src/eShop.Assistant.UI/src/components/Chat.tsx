@@ -1,10 +1,14 @@
-import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { ApiError, errorText, getInfo, sendApproval, streamChat, type Info } from '../api'
 import { chatReducer, initialChatState, type ChatEvent } from '../chatReducer'
+import { AppHeader } from './AppHeader'
 import { Banner } from './Banner'
-import { ConfirmCard } from './ConfirmCard'
-import { ModeBadge } from './ModeBadge'
+import { Composer } from './Composer'
+import { Conversation } from './Conversation'
+import { EmptyState } from './EmptyState'
 import { TracePanel } from './TracePanel'
+import { matchesMedia, useMediaQuery } from './useMediaQuery'
+import './chat.css'
 
 // One conversation per page session.
 const conversationId = crypto.randomUUID()
@@ -12,13 +16,16 @@ const conversationId = crypto.randomUUID()
 interface Props {
   token: string
   onUnauthorized: () => void
+  onSignOut?: () => void
 }
 
-export function Chat({ token, onUnauthorized }: Props) {
+export function Chat({ token, onUnauthorized, onSignOut }: Props) {
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
   const [info, setInfo] = useState<Info | null>(null)
   const [infoError, setInfoError] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
+  const [activityOpen, setActivityOpen] = useState(() => matchesMedia('(min-width: 1280px)'))
+  const [selected, setSelected] = useState<number | null>(null)
+  const narrow = useMediaQuery('(max-width: 899px)')
   const stream = useRef<AbortController | null>(null)
 
   // The host stops waiting when the chat goes away.
@@ -36,12 +43,9 @@ export function Chat({ token, onUnauthorized }: Props) {
     })
   }, [token, onUnauthorized])
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    const message = draft.trim()
-    if (!message || state.busy) return
+  const send = async (message: string) => {
+    if (state.busy) return
 
-    setDraft('')
     dispatch({ type: 'user_message', text: message })
 
     stream.current?.abort()
@@ -52,15 +56,19 @@ export function Chat({ token, onUnauthorized }: Props) {
     try {
       const onEvent = (event: ChatEvent) => {
         finished ||= event.type === 'done'
+        // The card must not wait behind the drawer.
+        if (event.type === 'confirm_required' && matchesMedia('(max-width: 899px)')) setActivityOpen(false)
         dispatch(event)
       }
       await streamChat(token, conversationId, message, onEvent, controller.signal)
-      if (!finished) dispatch({ type: 'error', message: 'The connection closed before the answer finished.' })
+      if (!finished && !controller.signal.aborted) {
+        dispatch({ type: 'error', message: 'The connection closed before the answer finished.' })
+      }
     } catch (error) {
       if (!controller.signal.aborted) fail(error)
     } finally {
       // Frees the input when the stream ended without its `done` event.
-      if (!finished) dispatch({ type: 'done' })
+      if (!finished && stream.current === controller) dispatch({ type: 'done' })
     }
   }
 
@@ -68,7 +76,7 @@ export function Chat({ token, onUnauthorized }: Props) {
   const answer = async (approvalId: string, approve: boolean) => {
     try {
       await sendApproval(token, approvalId, approve)
-      dispatch({ type: 'approval_sent', approvalId })
+      dispatch({ type: 'approval_sent', approvalId, approve })
       return true
     } catch (error) {
       const gone = error instanceof ApiError && error.status === 404
@@ -77,41 +85,53 @@ export function Chat({ token, onUnauthorized }: Props) {
     }
   }
 
+  const toggleActivity = () => {
+    setSelected(null)
+    setActivityOpen((open) => !open)
+  }
+
+  const openActivity = (index: number) => {
+    setSelected(index)
+    setActivityOpen(true)
+  }
+
   return (
-    <>
-      {info && <ModeBadge info={info} />}
-      {infoError && <Banner banner={{ kind: 'error', text: `Could not read the assistant mode. ${infoError}` }} />}
-      <Banner banner={state.banner} />
-      <div className="layout">
-        <main>
-          <ul className="messages">
-            {state.messages.map((message, index) => (
-              <li key={index} className={message.role}>
-                <strong>{message.role === 'user' ? 'You' : 'Assistant'}:</strong> {message.text}
-              </li>
-            ))}
-          </ul>
-          {state.pending && (
-            <ConfirmCard
-              key={state.pending.approvalId}
-              approval={state.pending}
-              onAnswer={(approve) => answer(state.pending!.approvalId, approve)}
-            />
-          )}
-          <form onSubmit={(e) => void submit(e)}>
-            <input
-              aria-label="Message"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Ask the assistant"
-            />
-            <button type="submit" disabled={state.busy || !draft.trim()}>
-              Send
-            </button>
-          </form>
+    <div className="shell">
+      <AppHeader info={info} activityOpen={activityOpen} onToggleActivity={toggleActivity} onSignOut={onSignOut} />
+      <div className="workspace">
+        <main className="chat">
+          <div className="toasts">
+            {infoError && (
+              <Banner
+                banner={{ kind: 'error', text: `Could not read the assistant mode. ${infoError}` }}
+                onDismiss={() => setInfoError(null)}
+              />
+            )}
+            <Banner banner={state.banner} onDismiss={() => dispatch({ type: 'dismiss_banner' })} />
+          </div>
+          <Conversation
+            state={state}
+            empty={
+              <EmptyState role={info?.role ?? (infoError ? 'customer' : null)} onPick={(text) => void send(text)} />
+            }
+            onAnswer={answer}
+            onOpenActivity={openActivity}
+          />
+          <Composer busy={state.busy} onSend={(text) => void send(text)} onStop={() => stream.current?.abort()} />
         </main>
-        <TracePanel trace={state.trace} busy={state.busy} />
+        {activityOpen && (
+          <>
+            {narrow && <div className="backdrop" onClick={() => setActivityOpen(false)} />}
+            <TracePanel
+              trace={state.trace}
+              busy={state.busy}
+              selected={selected}
+              drawer={narrow}
+              onClose={() => setActivityOpen(false)}
+            />
+          </>
+        )}
       </div>
-    </>
+    </div>
   )
 }

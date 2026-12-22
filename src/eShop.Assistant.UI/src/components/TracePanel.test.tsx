@@ -15,6 +15,8 @@ const entry = (results: ToolResult[], patch: Partial<TraceEntry> = {}): TraceEnt
   ok: results.at(-1)?.ok ?? null,
   result: results.at(-1)?.text ?? null,
   results,
+  after: 0,
+  seq: 0,
   ...patch,
 })
 

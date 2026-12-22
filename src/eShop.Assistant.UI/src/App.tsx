@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { callbackPath, createUserManager } from './auth'
 import { Banner } from './components/Banner'
 import { Chat } from './components/Chat'
+import { LoginScreen } from './components/LoginScreen'
 
 const identityUrl = import.meta.env.VITE_IDENTITY_URL
 const assistantUrl = import.meta.env.VITE_ASSISTANT_URL
@@ -48,23 +49,19 @@ function App() {
 
   return (
     <>
-      <header>
-        <h1>eShop assistant</h1>
-        {user && (
-          <button type="button" onClick={() => void userManager.signoutRedirect().catch(unreachable)}>
-            Log out
-          </button>
-        )}
-      </header>
-      <Banner banner={error ? { kind: 'error', text: error } : null} />
+      {error && (
+        <div className="app-toast">
+          <Banner banner={{ kind: 'error', text: error }} onDismiss={() => setError(null)} />
+        </div>
+      )}
       {user ? (
-        <Chat token={user.access_token} onUnauthorized={sessionExpired} />
-      ) : signingIn ? (
-        <p>Logging in…</p>
+        <Chat
+          token={user.access_token}
+          onUnauthorized={sessionExpired}
+          onSignOut={() => void userManager.signoutRedirect().catch(unreachable)}
+        />
       ) : (
-        <button type="button" onClick={() => void userManager.signinRedirect().catch(unreachable)}>
-          Log in
-        </button>
+        <LoginScreen signingIn={signingIn} onSignIn={() => void userManager.signinRedirect().catch(unreachable)} />
       )}
     </>
   )
