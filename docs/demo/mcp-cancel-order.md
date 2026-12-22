@@ -1,5 +1,7 @@
 # Demo script: cancel an order with human confirmation
 
+> **Note (2026-12-22).** This script was written and run before the MCP server required tokens (stage 3b). To run it again, sign in first: see [Connect Claude Code](../../src/eShop.Mcp/README.md#connect-claude-code) (user `support`).
+
 This is a script for the owner. Follow the steps in a terminal and take the screenshots. The goal: show that the agent finds stuck orders, asks the human before it cancels, and that "No" changes nothing.
 
 Screenshots go to `docs/demo/img/`. Use the exact file names below. Each place that needs a screenshot is marked `TODO (owner): screenshot`.

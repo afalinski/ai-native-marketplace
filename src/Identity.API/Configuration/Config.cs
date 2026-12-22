@@ -2,14 +2,24 @@
 {
     public class Config
     {
+        // RFC 8693 token exchange grant type, shared with the exchange validator.
+        public const string TokenExchangeGrantType = "urn:ietf:params:oauth:grant-type:token-exchange";
+
+        public const string ClaudeCodeClientId = "claude-code";
+
+        // The role that may act on orders. eShop.Mcp, Ordering.API and the assistant host check the same value.
+        public const string SupportRole = "support";
+
         // ApiResources define the apis in your system
         public static IEnumerable<ApiResource> GetApis()
         {
             return new List<ApiResource>
             {
-                new ApiResource("orders", "Orders Service"),
+                new ApiResource("orders", "Orders Service") { Scopes = { "orders" }, UserClaims = { JwtClaimTypes.Role } },
                 new ApiResource("basket", "Basket Service"),
                 new ApiResource("webhooks", "Webhooks registration Service"),
+                new ApiResource("assistant", "eShop Assistant") { Scopes = { "assistant" }, UserClaims = { JwtClaimTypes.Role } },
+                new ApiResource("eshop-mcp", "eShop MCP Server") { Scopes = { "eshop-mcp" }, UserClaims = { JwtClaimTypes.Role } },
             };
         }
 
@@ -22,6 +32,8 @@
                 new ApiScope("orders", "Orders Service"),
                 new ApiScope("basket", "Basket Service"),
                 new ApiScope("webhooks", "Webhooks registration Service"),
+                new ApiScope("assistant", "eShop Assistant"),
+                new ApiScope("eshop-mcp", "eShop MCP Server"),
             };
         }
 
@@ -188,7 +200,7 @@
                 }
             };
 
-            // Machine client of the eShop.Mcp server (cancel_order). Only registered when a secret is configured.
+            // MCP server: exchanges the incoming user token for an orders token. Only registered when a secret is configured.
             var mcpClientSecret = configuration["McpClientSecret"];
             if (!string.IsNullOrEmpty(mcpClientSecret))
             {
@@ -196,7 +208,7 @@
                 {
                     ClientId = "eshop-mcp",
                     ClientName = "eShop MCP Server",
-                    AllowedGrantTypes = GrantTypes.ClientCredentials,
+                    AllowedGrantTypes = { TokenExchangeGrantType },
                     ClientSecrets =
                     {
                         new Secret(mcpClientSecret.Sha256())
@@ -204,7 +216,84 @@
                     AllowedScopes =
                     {
                         "orders"
+                    },
+                    AccessTokenLifetime = 300
+                });
+            }
+
+            // Assistant host: exchanges the user token for an eshop-mcp token. Only registered when a secret is configured.
+            var assistantClientSecret = configuration["AssistantClientSecret"];
+            if (!string.IsNullOrEmpty(assistantClientSecret))
+            {
+                clients.Add(new Client
+                {
+                    ClientId = "eshop-assistant",
+                    ClientName = "eShop Assistant",
+                    AllowedGrantTypes = { TokenExchangeGrantType },
+                    ClientSecrets =
+                    {
+                        new Secret(assistantClientSecret.Sha256())
+                    },
+                    AllowedScopes =
+                    {
+                        "eshop-mcp"
+                    },
+                    AccessTokenLifetime = 300
+                });
+            }
+
+            // Assistant SPA: public client, code flow with PKCE. Only registered when its URL is configured.
+            var assistantUiClient = configuration["AssistantUiClient"];
+            if (!string.IsNullOrEmpty(assistantUiClient))
+            {
+                clients.Add(new Client
+                {
+                    ClientId = "eshop-assistant-ui",
+                    ClientName = "eShop Assistant UI",
+                    AllowedGrantTypes = GrantTypes.Code,
+                    RequireClientSecret = false,
+                    RequirePkce = true,
+                    RequireConsent = false,
+                    AccessTokenLifetime = 60*60*2, // 2 hours, because the SPA has no silent renew
+                    RedirectUris = { $"{assistantUiClient}/auth/callback" },
+                    PostLogoutRedirectUris = { $"{assistantUiClient}/" },
+                    AllowedCorsOrigins = { assistantUiClient },
+                    AllowedScopes =
+                    {
+                        IdentityServerConstants.StandardScopes.OpenId,
+                        IdentityServerConstants.StandardScopes.Profile,
+                        "assistant"
                     }
+                });
+            }
+
+            // Claude Code (MCP client): pre-registered public client, code flow with PKCE, because Identity has no
+            // Dynamic Client Registration. Only registered when the flag is set; the AppHost sets it in run mode.
+            if (bool.TryParse(configuration["ClaudeCodeClient"], out var claudeCode) && claudeCode)
+            {
+                clients.Add(new Client
+                {
+                    ClientId = ClaudeCodeClientId,
+                    ClientName = "Claude Code",
+                    AllowedGrantTypes = GrantTypes.Code,
+                    RequireClientSecret = false,
+                    RequirePkce = true,
+                    // Any local page can start a flow for this public client, so the user confirms every time.
+                    RequireConsent = true,
+                    AllowRememberConsent = false,
+                    // Must match "callbackPort" in .mcp.json.
+                    RedirectUris = { "http://localhost:8765/callback" },
+                    AllowedScopes =
+                    {
+                        IdentityServerConstants.StandardScopes.OpenId,
+                        IdentityServerConstants.StandardScopes.Profile,
+                        "eshop-mcp"
+                    },
+                    // Claude Code adds offline_access to its scopes. A public client gets a new refresh token on each use.
+                    AllowOfflineAccess = true,
+                    RefreshTokenUsage = TokenUsage.OneTimeOnly,
+                    AbsoluteRefreshTokenLifetime = 60*60*8, // 8 hours, not the default 30 days
+                    AccessTokenLifetime = 600
                 });
             }
 

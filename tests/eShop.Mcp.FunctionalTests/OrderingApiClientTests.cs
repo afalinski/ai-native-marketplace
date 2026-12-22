@@ -21,7 +21,7 @@ public sealed class OrderingApiClientTests
         using var provider = BuildProvider(handler);
 
         var ex = await Assert.ThrowsAsync<OrderingApiException>(
-            () => provider.GetRequiredService<IOrderingCommands>().CancelOrderAsync(9002, Guid.NewGuid(), CancellationToken.None));
+            () => provider.GetRequiredService<IOrderingCommands>().CancelOrderAsync(9002, Guid.NewGuid(), "user-token", CancellationToken.None));
 
         Assert.Equal(500, ex.StatusCode);
         Assert.Equal(1, handler.OrderingRequests);
@@ -34,9 +34,25 @@ public sealed class OrderingApiClientTests
         using var provider = BuildProvider(handler);
 
         await Assert.ThrowsAsync<OrderingTimeoutException>(
-            () => provider.GetRequiredService<IOrderingCommands>().CancelOrderAsync(9002, Guid.NewGuid(), CancellationToken.None));
+            () => provider.GetRequiredService<IOrderingCommands>().CancelOrderAsync(9002, Guid.NewGuid(), "user-token", CancellationToken.None));
 
         Assert.Equal(1, handler.OrderingRequests);
+    }
+
+    [Fact]
+    public async Task OrderingApiClient_UsesExchangedToken()
+    {
+        string? authorization = null;
+        var handler = new StubHandler(request =>
+        {
+            authorization = request.Headers.Authorization?.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var provider = BuildProvider(handler);
+
+        await provider.GetRequiredService<IOrderingCommands>().CancelOrderAsync(9002, Guid.NewGuid(), "caller-token", CancellationToken.None);
+
+        Assert.Equal("Bearer exchanged-token", authorization);
     }
 
     private static ServiceProvider BuildProvider(StubHandler handler)
@@ -56,8 +72,7 @@ public sealed class OrderingApiClientTests
             http.AddStandardResilienceHandler();
             http.ConfigurePrimaryHttpMessageHandler(() => handler);
         });
-        services.AddHttpClient(ClientCredentialsTokenProvider.HttpClientName);
-        services.AddSingleton<ClientCredentialsTokenProvider>();
+        services.AddOrderingTokenExchanger();
         services.AddOrderingClient();
         return services.BuildServiceProvider();
     }
@@ -80,7 +95,7 @@ public sealed class OrderingApiClientTests
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("{\"access_token\":\"t\",\"expires_in\":3600,\"token_type\":\"Bearer\"}", System.Text.Encoding.UTF8, "application/json")
+                    Content = new StringContent("{\"access_token\":\"exchanged-token\",\"expires_in\":300,\"token_type\":\"Bearer\"}", System.Text.Encoding.UTF8, "application/json")
                 });
             }
 

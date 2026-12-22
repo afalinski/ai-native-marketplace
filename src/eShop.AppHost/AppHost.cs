@@ -44,7 +44,7 @@ var orderingApi = builder.AddDotnetProject("ordering-api", "../Ordering.API")
 
 var mcpPassword = builder.AddParameter("mcp-readonly-password", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
 
-builder.AddDotnetProject("eshop-mcp", "../eShop.Mcp")
+var mcp = builder.AddDotnetProject("eshop-mcp", "../eShop.Mcp")
     .WithHttpEndpoint(port: 5230)
     .WithEnvironment("ConnectionStrings__catalogdb-readonly", ReadOnlyConnectionString(postgres, mcpPassword, "catalogdb"))
     .WithEnvironment("ConnectionStrings__orderingdb-readonly", ReadOnlyConnectionString(postgres, mcpPassword, "orderingdb"))
@@ -54,7 +54,11 @@ builder.AddDotnetProject("eshop-mcp", "../eShop.Mcp")
     .WaitFor(catalogApi)
     .WaitFor(orderingApi);
 
-// Set McpEval=true to start only what the eShop.Mcp evaluation needs.
+builder.AddAssistant(identityApi, identityEndpoint, mcp);
+builder.AddClaudeCodeClient(identityApi, mcp);
+
+// Set McpEval=true to start only what the eShop.Mcp evaluation and the assistant demo need:
+// the services above, the assistant host and its UI.
 if (bool.TryParse(builder.Configuration["McpEval"], out var mcpEval) && mcpEval)
 {
     builder.Build().Run();

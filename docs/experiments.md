@@ -94,6 +94,8 @@ Format: **Hypothesis → What I did → Result (numbers) → Conclusion / next s
 
 ## E10. Custom eShop MCP vs generic Postgres MCP vs no MCP (2026-11-13)
 
+> **Note (2026-12-22).** E10 was run before the MCP server required tokens (stage 3b). To run it again, sign in first: see [Connect Claude Code](../src/eShop.Mcp/README.md#connect-claude-code) (user `support`). `eval/mcp/config/m2.json` now has the same `oauth` block as `.mcp.json`. Not checked: whether the headless runner reuses the stored sign-in.
+
 Hypothesis (written before the pilot ran, and before the domain tools were designed, see the spec section 7):
 - M2 (our eShop.Mcp) is more accurate on questions that need several steps, and it uses fewer tokens.
 - M1 (generic Postgres MCP Pro) does better on questions that no domain tool covers.
@@ -266,6 +268,6 @@ Conclusion: when `--agent` is re-passed on `--resume`, the resumed session is of
   - **Every run after that failed** about 2 s after start: `is_error`, 1 turn, $0, no model usage. This held with a re-entered token and after Andrei bought extra Pro credits.
   - **The action hides the error text,** and a debug rerun does not show it either.
   - **The same signature is an open upstream issue,** [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614). It hits Pro, Max and Team accounts and shows as a 401 "OAuth access token is invalid" in CI, while the same account works locally. Several reporters moved to Console API keys.
-- Conclusion: the approach is documented but not reliable today. For a team, the Console API key (ADR-008 decision 2) stays the right choice. Andrei kept the workflow and secret, and reviews PRs locally with `/code-review <PR>` until #1614 is fixed or a Console key is funded. Lessons:
+- Conclusion: the approach is documented but not reliable today. For a team, the Console API key (ADR-008 decision 2) stays the right choice. Andrei kept the workflow and secret, and reviews PRs locally with `/code-review <PR>` until #1614 is fixed or a Console key is funded. On 2026-12-22 the pull request trigger was switched to manual dispatch, because a red check on every PR misleads readers. Lessons:
   - A workflow change must reach the default branch before it takes effect.
   - "Success" in the Actions UI can hide a skipped or failed review.

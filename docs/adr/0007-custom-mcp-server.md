@@ -1,6 +1,6 @@
 # ADR-007: A custom MCP server for eShop
 
-- Status: Draft (the "Why" section is for the owner to write)
+- Status: Accepted (2026-12-22)
 - Date: 2026-11-13
 
 ## Context
@@ -50,9 +50,10 @@ Build level 3, in the order 1, 2, 3, and measure it against the generic server a
   - Build a hybrid: a few domain tools for the risky rules (cancel, stuck, `can_cancel`) and a read-only SQL tool for the rest.
   - Add filters for stock and discount to the search and order tools.
   - Run N=3 after the leaks are closed (`docs/` holds answer values, for example `docs/demo/mcp-cancel-order.md`: deny `Read(./docs/**)` or use a clean copy).
-- **Known limits.** The default Data Protection key ring is per machine and user (on Windows it is kept under `%LOCALAPPDATA%`), so a signed question from another machine or replica is refused. There is no nonce store: the same state can be replayed for 5 minutes, but the status re-check blocks a second cancel. There is no OAuth for MCP clients and no TLS on the MCP port: it is for one developer on a local machine. A human who confirms without reading is not covered.
+- **Known limits.** The default Data Protection key ring is per machine and user (on Windows it is kept under `%LOCALAPPDATA%`), so a signed question from another machine or replica is refused. There is no nonce store: the same state can be replayed for 5 minutes, but the status re-check blocks a second cancel. MCP clients sign in through Identity.API (since stage 3b, see [ADR-009](0009-eshop-assistant.md) and [the server README](../../src/eShop.Mcp/README.md)); there is no TLS on the MCP port: it is for one developer on a local machine. A human who confirms without reading is not covered.
 - **Repo finding, not fixed here.** `CancelOrderCommandHandler` does not check that the order belongs to the caller. Any authenticated user can cancel any order.
 - Details: `src/eShop.Mcp/README.md`, `docs/experiments.md` (E10, E11), `docs/metrics.md`.
 
-## Why (owner)
-> TODO (owner): write in your own words why this decision is right. 3–5 sentences.
+## Why
+
+A generic "run SQL" server makes the model guess the schema and the business rules, and I wanted to see that cost in numbers on a real system, not on a toy. So the server lives inside eShop and knows what "stuck" means and when an order can be cancelled. Reads go to the database because Ordering has no list endpoint. The one write goes through Ordering.API, because the domain rules and events must run, and I don't want a second path that skips them. I picked the level with a real action on purpose: read-only tools are easy, and the interesting part is how a human stays in control of a change. E11 showed why the control can't be the model's own refusal: it was a good answer, but not a guarantee. So the confirmation is enforced by the server and checked by tests.

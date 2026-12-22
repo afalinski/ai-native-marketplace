@@ -51,6 +51,34 @@ public sealed class OrderingApiTests : IClassFixture<OrderingApiFixture>
     }
 
     [Fact]
+    public async Task DelegatedCancel_WithoutRole_403()
+    {
+        var response = await SendDelegatedCancelAsync("plain");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DelegatedCancel_WithSupport_NotForbidden()
+    {
+        var response = await SendDelegatedCancelAsync("support");
+
+        Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private Task<HttpResponseMessage> SendDelegatedCancelAsync(string delegated)
+    {
+        var content = new StringContent(BuildOrder(), UTF8Encoding.UTF8, "application/json")
+        {
+            Headers = { { "x-requestid", Guid.NewGuid().ToString() } }
+        };
+        var request = new HttpRequestMessage(HttpMethod.Put, "api/orders/cancel") { Content = content };
+        request.Headers.Add("x-test-delegated", delegated);
+        return _httpClient.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task CancelNonExistentOrderFails()
     {
         // Act

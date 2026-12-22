@@ -17,7 +17,7 @@ This server knows the eShop domain:
 - **Actions go through eShop.** `cancel_order` calls Ordering.API. The domain rules and the integration events run as for a real user. The server never writes to the database.
 - **Human in the loop.** The agent cannot cancel an order alone. The user must confirm in a dialog.
 
-The server is for one developer on a local machine. It has no OAuth for MCP clients.
+The server is for one developer on a local machine. It requires an access token from Identity.API (see [Authorization](#authorization)).
 
 ## How to run
 
@@ -32,7 +32,7 @@ dotnet user-secrets set "Parameters:mcp-client-secret" "<choose a secret>" --pro
 
 - `mcp-readonly-password` is the password of the Postgres role `mcp_readonly`.
 - To read the generated values, run `dotnet user-secrets list --project src/eShop.AppHost` after the first start. `eval/mcp/setup-db.ps1` needs the same `mcp-readonly-password`, so either read it from there or set it with the command above before the first start.
-- `mcp-client-secret` is the secret of the Identity.API client `eshop-mcp`. The server uses it to get a token for Ordering.API.
+- `mcp-client-secret` is the secret of the Identity.API client `eshop-mcp`. The server uses it to exchange the caller's token for a token for Ordering.API.
 
 ### Normal mode
 
@@ -59,13 +59,48 @@ pwsh eval/mcp/setup-db.ps1 -Password <the mcp-readonly-password>
 
 ### Connect Claude Code
 
-The repo file `.mcp.json` has the entry `eshop` (HTTP, `http://localhost:5230/mcp`). Start the AppHost, then check:
+The server requires a token, and Identity.API has no Dynamic Client Registration. So Claude Code uses a client that is registered in advance: `claude-code`, a public client with the authorization code flow and PKCE. The AppHost registers it in run mode only. The repo file `.mcp.json` has the entry `eshop` (HTTP, `http://localhost:5230/mcp`) with the matching `oauth` block: client id, callback port `8765` and scope `eshop-mcp`.
+
+1. Trust the .NET development certificate once, because Identity.API runs on `https://localhost:5243`:
+
+   ```powershell
+   dotnet dev-certs https --trust
+   ```
+
+2. Start the AppHost.
+3. In Claude Code, run `/mcp`, select `eshop`, then **Authenticate**. Or run it from a terminal in the repo root:
+
+   ```powershell
+   claude mcp login eshop
+   ```
+
+4. Sign in on the Identity page in the browser. A consent screen then names **Claude Code** and what it asks for: choose **Yes, Allow**. Identity does not remember the answer, so it asks at every sign-in.
+
+| User | Password | Tools |
+| ------ | ---------- | ------- |
+| `support` | `Pass123$` | all tools |
+| `alice` | `Pass123$` | `search_catalog` only |
+
+The resources and prompts need a token, but no role.
+
+The access token lives 10 minutes, and Claude Code renews it with a refresh token for at most 8 hours; after that you sign in again. Identity.API keeps refresh tokens in memory, so after a restart of the AppHost you may have to sign in again. To change the user, clear the authentication in `/mcp` and sign out on `https://localhost:5243`, otherwise the browser session signs in the same user.
+
+If Claude Code still rejects the certificate (Node.js does not always read the system certificate store), export the public certificate and set `NODE_EXTRA_CA_CERTS` in your own environment before you start Claude Code:
 
 ```powershell
-claude mcp list
+dotnet dev-certs https --export-path "$HOME\aspnet-dev-cert.pem" --format Pem
+$env:NODE_EXTRA_CA_CERTS = "$HOME\aspnet-dev-cert.pem"
+claude
 ```
 
 `cancel_order` is not allowed automatically in `.claude/settings.json`. Claude Code asks you before it calls the tool, and the server asks you again with the confirmation dialog.
+
+## Authorization
+
+- **Token.** `/mcp` accepts only a JWT from Identity.API with audience `eshop-mcp`. A request without one gets 401 with a link to the metadata at `/.well-known/oauth-protected-resource/mcp`, which names Identity.API as the authorization server.
+- **Role.** Every tool except `search_catalog` requires the role `support`.
+- **Two kinds of callers.** Claude Code signs the user in with the `claude-code` client. The eShop Assistant exchanges its user's token for an `eshop-mcp` token (RFC 8693 token exchange, client `eshop-assistant`).
+- **Resource parameter.** MCP clients send the server URL as `resource` (RFC 8707). Identity.API has no resource with that name and would answer `invalid_target`. For the `claude-code` client and this one URL it removes the parameter. The audience still comes from the `eshop-mcp` scope. If you change the server URL, change `.mcp.json` too; the AppHost passes its own endpoint to Identity.API.
 
 ## Tools, resources and prompts
 
@@ -94,7 +129,7 @@ Reads:
 
 Action:
 
-- **4. Cancel only through the API.** `cancel_order` never touches the database. It calls Ordering.API with a client-credentials token (client `eshop-mcp`, scope `orders`). The domain rules run as normal.
+- **4. Cancel only through the API.** `cancel_order` never touches the database. It exchanges the caller's `eshop-mcp` token for an Ordering.API token (RFC 8693 token exchange, client `eshop-mcp`, scope `orders`) and calls Ordering.API with it. The domain rules run as normal.
 - **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason.
 - **6. Signed state.** The question carries a `requestState`. It is signed, valid for 5 minutes, and bound to the order id and the reason. An answer without a matching state is refused, with no database read and no API call.
 - **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent.
@@ -106,7 +141,7 @@ The model cannot set `inputResponses`. The MCP client sets them, after it has sh
 
 Prompt injection is handled by the human. The confirmation dialog shows the exact order and the reason, so the human can see what will happen. The model cannot skip the dialog.
 
-The `orders` scope of the `eshop-mcp` client covers all Ordering.API endpoints (it can also ship or cancel any order). The server exposes only cancel, but the token itself is not limited to it.
+The `orders` scope of the `eshop-mcp` client covers all Ordering.API endpoints (for example, it can also ship an order). The server exposes only cancel, but the token itself is not limited to it. For an exchanged token, Ordering.API accepts a cancel only from a `support` user.
 
 Not covered: a human who confirms without reading, and an attacker who controls the MCP client on the developer machine.
 
@@ -117,4 +152,4 @@ Not covered: a human who confirms without reading, and an attacker who controls 
 - **Totals differ from the eShop code.** eShop `Order.GetTotal()` ignores the item discount. `get_order` subtracts it. Only one seeded order (9015) has a discount.
 - **No nonce store.** The same order and reason can be replayed with the same valid state for 5 minutes. The order is re-checked, so a second cancel is blocked by the status.
 - **No retry for cancel.** `AddServiceDefaults` gives every HttpClient a retry policy. The Ordering client keeps the timeout and the circuit breaker but has retries switched off for PUT, so one cancel sends one request. A failed call is reported, not retried. Ordering can hide a failed command behind a 500, so the message may only say "Ordering service error". After a timeout the state is unknown: the message says so and tells the user to check with `get_order`.
-- **Local use only.** No OAuth for MCP clients and no TLS on the MCP port.
+- **Local use only.** No TLS on the MCP port, so the token travels over plain HTTP on localhost. The `claude-code` client and its fixed callback port are for development.

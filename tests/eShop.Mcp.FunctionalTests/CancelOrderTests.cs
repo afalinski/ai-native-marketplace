@@ -65,6 +65,19 @@ public sealed class CancelOrderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CancelOrder_PassesCallerTokenToOrdering()
+    {
+        var client = await CreateClientAsync(_ => Answer("accept", true));
+
+        await CancelAsync(client, AwaitingValidationOrder);
+
+        var call = Assert.Single(_ordering.Calls);
+        var forwarded = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(call.Token);
+        Assert.Equal("test-user", forwarded.Subject);
+        Assert.Contains("eshop-mcp", forwarded.Audiences);
+    }
+
+    [Fact]
     public async Task Decline_changes_nothing()
     {
         var client = await CreateClientAsync(_ => Answer("decline"));

@@ -1,10 +1,15 @@
+using eShop.Mcp;
 using eShop.Mcp.Data;
 using eShop.Mcp.Ordering;
 using eShop.Mcp.Tools;
 using eShop.ServiceDefaults;
 
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+
+using ModelContextProtocol.AspNetCore.Authentication;
 
 using Npgsql;
 
@@ -18,17 +23,50 @@ builder.Services.AddSingleton(sp => new ReadOnlyDb(
     sp.GetRequiredKeyedService<NpgsqlDataSource>("catalogdb-readonly"),
     sp.GetRequiredKeyedService<NpgsqlDataSource>("orderingdb-readonly")));
 
-// Identity:Url and Identity:ClientSecret are read when the first token is requested, so the server starts without them.
-builder.Services.TryAddSingleton(TimeProvider.System);
-builder.Services.AddHttpClient(ClientCredentialsTokenProvider.HttpClientName);
-builder.Services.AddSingleton<ClientCredentialsTokenProvider>();
+// Identity:ClientSecret is read when a token is exchanged, so the server starts without it.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddOrderingTokenExchanger();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<CancelConfirmation>();
 builder.Services.AddOrderingClient();
 
+// Fail closed: without Identity:Url the server would have nobody to trust, so it does not start.
+var identityUrl = builder.Configuration["Identity:Url"];
+if (string.IsNullOrWhiteSpace(identityUrl))
+{
+    throw new InvalidOperationException("Identity:Url is not configured. eShop.Mcp does not run without an authorization server.");
+}
+
+builder.Services
+    .AddAuthentication(options =>
+    {
+        options.DefaultChallengeScheme = McpAuthenticationDefaults.AuthenticationScheme;
+        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    })
+    .AddJwtBearer(options =>
+    {
+        options.Authority = identityUrl;
+        options.Audience = "eshop-mcp";
+        // Plain HTTP metadata is for local runs only: Development, or an Identity.API on this machine.
+        options.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() || new Uri(identityUrl).IsLoopback);
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters.ValidateAudience = true;
+        options.TokenValidationParameters.RoleClaimType = McpRoles.ClaimType;
+    })
+    .AddMcp(options =>
+    {
+        options.ResourceMetadata = new()
+        {
+            AuthorizationServers = { identityUrl },
+            ScopesSupported = ["eshop-mcp"],
+        };
+    });
+builder.Services.AddAuthorization();
+
 builder.Services
     .AddMcpServer(options => options.ServerInfo = new() { Name = "eshop", Version = "1.0.0" })
     .WithHttpTransport()
+    .AddAuthorizationFilters()
     .WithToolsFromAssembly()
     .WithResourcesFromAssembly()
     .WithPromptsFromAssembly();
@@ -39,8 +77,11 @@ var app = builder.Build();
 await ReadOnlyRoleGuard.EnsureAsync(app.Services.GetRequiredKeyedService<NpgsqlDataSource>("catalogdb-readonly"), CancellationToken.None);
 await ReadOnlyRoleGuard.EnsureAsync(app.Services.GetRequiredKeyedService<NpgsqlDataSource>("orderingdb-readonly"), CancellationToken.None);
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapDefaultEndpoints();
-app.MapMcp("/mcp");
+app.MapMcp("/mcp").RequireAuthorization();
 
 app.Run();
 

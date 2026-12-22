@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Http.HttpResults;
+﻿using eShop.Ordering.API.Extensions;
+using Microsoft.AspNetCore.Http.HttpResults;
 using CardType = eShop.Ordering.API.Application.Queries.CardType;
 using Order = eShop.Ordering.API.Application.Queries.Order;
 
@@ -8,7 +9,7 @@ public static class OrdersApi
     {
         var api = app.MapGroup("api/orders").HasApiVersion(1.0);
 
-        api.MapPut("/cancel", CancelOrderAsync);
+        api.MapPut("/cancel", CancelOrderAsync).RequireAuthorization(CancelOrderPolicy.Name);
         api.MapPut("/ship", ShipOrderAsync);
         api.MapGet("{orderId:int}", GetOrderAsync);
         api.MapGet("/", GetOrdersByUserAsync);

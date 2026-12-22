@@ -1,0 +1,76 @@
+# ADR-009: A chat assistant that acts for the signed-in user
+
+- Status: Accepted
+- Date: 2026-12-22
+
+## Context
+
+A support user should ask in a chat which orders are stuck and cancel one. The model reads data that other people wrote, so a prompt injection can make it propose any call. The design must hold when the model is wrong or hijacked. The user's identity must reach the backend for writes.
+
+`eShop.Mcp`, the eShop services and Identity.API already existed. This stage adds a host (`src/eShop.Assistant`) and a React UI (`src/eShop.Assistant.UI`), and changes Identity.API, `eShop.Mcp` and Ordering.API.
+
+The spec is `docs/superpowers/specs/2026-11-17-eshop-assistant-design.md`. The plan is `docs/superpowers/plans/2026-11-19-eshop-assistant.md`.
+
+## Decision
+
+The model only proposes a tool call. The host, the MCP server and the backend decide.
+
+- **D1. Users and roles, three layers.** Two development users: `support` (role `support`, all six tools) and `alice` (no role, `search_catalog` only). The host offers only allowed tools and checks every call again, from a configured role-to-tools list; an unknown tool is denied. `eShop.Mcp` requires role `support` on every tool except `search_catalog`. Ordering.API has a `CancelOrder` policy on `PUT /api/orders/cancel`: a token with an `act` claim needs role `support` and audience `orders`; a token without `act` is handled as before.
+- **D2. Token exchange (RFC 8693) at both hops.** The SPA token has audience `assistant`. The host exchanges it for `eshop-mcp`, and `eShop.Mcp` exchanges that for `orders`. One extension grant validator in Identity.API checks which client may go from which audience to which scope, keeps `sub`, adds a nested `act` claim and issues a 5 minute token. `eShop.Mcp` publishes protected resource metadata (RFC 9728) and no longer cancels with its own client credentials.
+- **D3. Agent loop.** `IChatClient` with function invocation, over the official Anthropic SDK. Each tool is wrapped by the host, which does the policy check, the audit log, the approval wait and the result size cap.
+- **D4. Confirmation of `cancel_order`.** The host shows its own card and waits. No answer, "no", expiry (5 minutes) or a closed stream means the tool is not called. After "yes" the server asks its own question, and the host accepts it only if an unused approval exists for this very call: the same user, conversation, tool call, tool, order and reason. Tool calls run one after another, so a conversation has at most one pending card. Approvals are kept in memory.
+- **D5. Model and limits, in configuration.** `claude-sonnet-5-5`; 8 model calls and 30,000 tokens per user message; 1,024 output tokens per call; the last 20 messages of history; tool results cut to 8,000 characters; 60 seconds per model call; 10 messages per user per minute. A user message has at most 4,000 characters (`MaxMessageChars`); a longer one gets 400 before the stream starts, because the token budget is checked before a call and so cannot bound the input of that call. The host checks these limits at start and does not run with a missing or absurd one. The model id was not exercised live, because there was no live run.
+- **D6. React SPA.** Vite, React and TypeScript. Login with code flow and PKCE; the token stays in memory. The stream is read with `fetch`, because `EventSource` cannot send the `Authorization` header. The UI shows the tool calls with their decisions, the card and the mode.
+- **D7. System prompt.** One embedded file, `Prompts/system.md`, filled with the user's role and the allowed tools.
+
+**The system prompt is guidance, not a security control.** The model can ignore it. No test or demo relies on it for safety.
+
+Without a Claude key, and only in Development, the host runs scripted demo scripts and says so in the UI and in `GET /api/info`.
+
+### Rejected
+
+| Question | Rejected | Why |
+| --- | --- | --- |
+| Agent loop | own loop on the Anthropic SDK | more code, no gain for policy |
+| Agent loop | Claude API MCP connector | the policy would leave the host, and localhost is not reachable from Anthropic |
+| Identity | BFF with resource indicators | still needs the second exchange, with more moving parts |
+| Identity | client credentials plus a user claim | the backend would trust the MCP server, so an injection gets the server's rights |
+| Users | a customer with their own orders only | needs per-owner filtering in the read tools |
+| Confirmation | a card from the server's question only | the host would rely on the server to ask |
+
+### Rulings of the plan
+
+- `ProfileService` adds `role` from the Identity database for every grant, the exchange included. This replaces "copy the role from the incoming token": less code, and a removed role takes effect at the next exchange.
+- The target of an exchange is requested with `scope`. The `audience` parameter is not used.
+- The 60 second timeout is per model call. The approval wait does not count, otherwise every approval would time out.
+- Without `Mcp:Url` the host has no tools.
+- The new projects are in `eShop.slnx` and `eShop.Web.slnf`. `eShop.Mcp` and its tests stay in `eShop.slnx` only.
+
+### Changes during implementation
+
+- `Microsoft.Extensions.AI` is 10.11.0, not 11.0.0. Version 11 forced a repo-wide upgrade of a core logging package.
+- A timeout wrapper around the model client was added, because the SDK timeout does not cover a stream that stalls.
+- The server does not list tools the user may not call. The host adds a hidden placeholder for each missing tool it knows, so that a call to one is still denied, shown and logged. A missing destructive tool is denied without asking the user.
+- The approval gate returns only yes or no, so the model cannot tell a refusal from an expiry.
+- One 5 minute window covers both the answer and its use. A very late yes can end in "not cancelled".
+- Exception text is not sent to the model or the client, except messages written for the model. A failed destructive call says that the outcome is unknown.
+- The UI was redesigned under the name "AI-native Marketplace". The activity panel is closed by default. Markdown from the model is rendered without images, and only `http` and `https` links stay links.
+
+## Consequences
+
+- An injected instruction can do no more through the assistant than the signed-in user can, and each cancel needs a human yes.
+- Identity.API now holds a custom grant. It is the only writer of `act`, so it is part of the security boundary.
+- **No live model run.** Everything was checked with scripted models, in tests and end to end on 2026-12-22. It is not known how Claude behaves with this prompt and these tools, whether streaming tool calls work through the adapter, or how the adapter reports streaming token usage. The token budget sums the usage updates; if they are cumulative it over-counts, which fails safe. The planned experiment E15 was not done.
+- **`act` is proven by a unit test, not by the live run.** `ActClaimInAccessTokenTests` takes the subject that Duende makes from the exchange grant's result, runs the real `ProfileService` inside Duende's `DefaultClaimsService`, and finds `act` (as JSON), `role` and `sub` in the access token claims; a normal login gets no `act`. It does not sign a JWT, and the grant validator has its own tests. The end-to-end cancel does not prove `act`: it would also succeed with a token that lost it.
+- **In memory, single instance.** Approvals, conversations and the rate limit are lost on restart and are not shared. Conversations have no cap or expiry.
+- **Reads are not scoped per user.** Read tools use the shared read-only database role. `support` reads every order by design.
+- **The third layer protects the delegated path only.** Ordering.API applies its `CancelOrder` rule to a token with an `act` claim. A token without `act` skips the rule, and Ordering.API (as upstream) checks neither the audience nor who owns the order, so any signed-in user's token, such as the assistant SPA's or Claude Code's, can call `PUT /api/orders/cancel` directly. The mobile cancel path is therefore unchanged.
+- A turn that hits a limit or fails is not stored in the history, even if a tool already ran in it.
+- A tool name that no role knows is rejected by the function invocation layer, without a trace entry or an audit line.
+- The token budget is checked before each call, so one call can go over it.
+- MCP resources and prompts are not limited by role. Any valid `eshop-mcp` token can read them.
+- Not production: plain HTTP between local services, no vault, no refresh tokens for the assistant SPA, no UI end-to-end tests.
+
+## Why
+
+The model should only propose. Every decision that matters stays in code I can test: which tools a role may see, when a person must confirm, and how much a turn may spend. A prompt injection then can't do more than the signed-in user could do by hand. I used token exchange on both hops instead of passing the user's token along, because the MCP spec says a server must not forward tokens it received, and because I want each service to know who the user is and that the call came through the assistant (`act`). The backend still checks the rights itself, so the host is not the only wall. Two users were enough to show the difference, one who can cancel and one who can't, without building per-customer data scoping. I wanted to run and show it locally without paying for an API key, so the scripted mode is a first-class path, not a test hack. The system prompt is in a file I can read and change, but I don't count on it for safety.

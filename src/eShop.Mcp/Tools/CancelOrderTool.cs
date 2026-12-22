@@ -5,6 +5,9 @@ using System.Text.Json;
 using eShop.Mcp.Data;
 using eShop.Mcp.Ordering;
 
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Net.Http.Headers;
+
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -22,16 +25,19 @@ public sealed class CancelOrderTool
     private readonly OrderTools _orders;
     private readonly IOrderingCommands _ordering;
     private readonly CancelConfirmation _confirmation;
+    private readonly IHttpContextAccessor _http;
 
-    public CancelOrderTool(ReadOnlyDb db, IOrderingCommands ordering, CancelConfirmation confirmation)
+    public CancelOrderTool(ReadOnlyDb db, IOrderingCommands ordering, CancelConfirmation confirmation, IHttpContextAccessor http)
     {
         _orders = new OrderTools(db);
         _ordering = ordering;
         _confirmation = confirmation;
+        _http = http;
     }
 
     // Outcomes: success and "the user said no" are normal text; every case where the order is still not cancelled
     // because something is wrong or missing (not cancellable, no way to ask, Ordering failure) is isError=true.
+    [Authorize(Roles = McpRoles.Support)]
     [McpServerTool(Name = "cancel_order", Destructive = true, ReadOnly = false)]
     [Description("Cancel an order. Always asks the human to confirm first. Orders that are Paid, Shipped or already Cancelled cannot be cancelled.")]
     public async Task<CallToolResult> CancelOrderAsync(
@@ -90,10 +96,21 @@ public sealed class CancelOrderTool
             return Text("Not cancelled: the user did not confirm.");
         }
 
+        // The caller's own token goes to Ordering (after an exchange), so Ordering sees who acts, not just the MCP server.
+        var authorization = _http.HttpContext?.Request.Headers[HeaderNames.Authorization].ToString();
+        const string bearerPrefix = "Bearer ";
+        if (authorization is null || !authorization.StartsWith(bearerPrefix, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(authorization[bearerPrefix.Length..]))
+        {
+            return Error("Not cancelled: the request has no bearer token to act on behalf of the user.");
+        }
+
+        var userToken = authorization[bearerPrefix.Length..].Trim();
+
         // The Ordering client does not retry (no retry for PUT), so one cancel request is sent at most once.
         try
         {
-            await _ordering.CancelOrderAsync(order_id, Guid.NewGuid(), cancellationToken);
+            await _ordering.CancelOrderAsync(order_id, Guid.NewGuid(), userToken, cancellationToken);
         }
         catch (OrderingTimeoutException)
         {

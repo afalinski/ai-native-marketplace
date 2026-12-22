@@ -19,7 +19,19 @@ class AutoAuthorizeMiddleware
         identity.AddClaim(new Claim("unique_name", IDENTITY_ID));
         identity.AddClaim(new Claim(ClaimTypes.Name, IDENTITY_ID));
 
-        httpContext.User.AddIdentity(identity);
+        if (httpContext.Request.Headers.TryGetValue("x-test-delegated", out var delegated))
+        {
+            identity.AddClaim(new Claim("act", "{\"client_id\":\"eshop-mcp\"}"));
+            identity.AddClaim(new Claim("aud", "orders"));
+            if (delegated.ToString().Contains("support"))
+            {
+                identity.AddClaim(new Claim("role", "support"));
+            }
+        }
+
+        // Replace the principal: AddIdentity keeps the anonymous identity first, so User.Identity.IsAuthenticated
+        // is false and PolicyEvaluator turns a failed policy into a Challenge (401) instead of a Forbid (403).
+        httpContext.User = new ClaimsPrincipal(identity);
 
         await _next.Invoke(httpContext);
     }
