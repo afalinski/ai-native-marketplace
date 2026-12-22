@@ -62,6 +62,16 @@ builder.Services.AddRateLimiter(limiter =>
 var uiOrigin = builder.Configuration["AssistantUi:Origin"]?.TrimEnd('/');
 if (!string.IsNullOrWhiteSpace(uiOrigin))
 {
+    // Only one exact web origin: no wildcard, path or user name.
+    if (!Uri.TryCreate(uiOrigin, UriKind.Absolute, out var parsed)
+        || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)
+        || uiOrigin.Contains('*')
+        || parsed.UserInfo.Length > 0
+        || !string.Equals(parsed.GetLeftPart(UriPartial.Authority), uiOrigin, StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("AssistantUi:Origin must be an absolute http or https origin, such as https://host:port.");
+    }
+
     builder.Services.AddCors(cors => cors.AddPolicy(UiCorsPolicy, policy => policy
         .WithOrigins(uiOrigin)
         .WithMethods(HttpMethods.Get, HttpMethods.Post)

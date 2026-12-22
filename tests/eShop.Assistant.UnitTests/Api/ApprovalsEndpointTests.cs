@@ -104,6 +104,8 @@ public class ApprovalsEndpointTests
         Action<IServiceCollection>? services = null, string? uiOrigin = null) =>
         TestSigning.RealJwtFactory().WithWebHostBuilder(b =>
         {
+            // A broken approval path must fail the test fast, not after the default 300 seconds.
+            b.UseSetting("Assistant:ApprovalTimeoutSeconds", "20");
             if (uiOrigin is not null)
             {
                 b.UseSetting("AssistantUi:Origin", uiOrigin);
@@ -332,6 +334,22 @@ public class ApprovalsEndpointTests
         Assert.Contains("Content-Type", headers);
         Assert.IsFalse(other.Headers.Contains("Access-Control-Allow-Origin"));
         Assert.AreEqual("X-Conversation-Id", response.Headers.GetValues("Access-Control-Expose-Headers").Single());
+    }
+
+    [TestMethod]
+    [DataRow("*")]
+    [DataRow("ui.test")]
+    [DataRow("ftp://ui.test")]
+    [DataRow("http://*.ui.test")]
+    [DataRow("http://ui.test/app")]
+    [DataRow("http://user@ui.test")]
+    public void Startup_WithInvalidUiOrigin_Fails(string origin)
+    {
+        using var factory = CreateFactory(uiOrigin: origin);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+
+        Assert.Contains("AssistantUi:Origin", ex.ToString());
     }
 
     [TestMethod]

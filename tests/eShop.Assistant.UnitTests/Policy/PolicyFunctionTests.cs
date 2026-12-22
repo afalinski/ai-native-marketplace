@@ -1,3 +1,6 @@
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol;
+using System.Text.Json;
 using System.Net.Http;
 #nullable enable
 using System.Linq;
@@ -155,6 +158,51 @@ public class PolicyFunctionTests
         var res = sink.Events.OfType<ToolResultEvent>().Single();
         Assert.IsFalse(res.Ok);
         Assert.AreEqual("error: the tool call failed", res.Text);
+    }
+
+    [TestMethod]
+    public async Task DestructiveToolFailure_SaysOutcomeIsUnknown()
+    {
+        var sink = new ListSink();
+        var fn = Wrap(Tool("cancel_order", _ => throw new HttpRequestException("token abc at http://identity.internal")),
+            Support, sink, gate: new ApprovingGate());
+
+        var result = await fn.InvokeAsync(Args(), TestContext.CancellationToken);
+
+        const string expected = "error: cancel_order failed; the outcome is unknown — check with get_order";
+        Assert.AreEqual(expected, result?.ToString());
+        var res = sink.Events.OfType<ToolResultEvent>().Single();
+        Assert.IsFalse(res.Ok);
+        Assert.AreEqual(expected, res.Text);
+    }
+
+    [TestMethod]
+    [DataRow(true, false, false)]
+    [DataRow(true, true, false)]
+    [DataRow(false, false, true)]
+    [DataRow(false, true, true)]
+    public async Task McpResult_OkFollowsIsError(bool isError, bool asJson, bool expectedOk)
+    {
+        var mcp = new CallToolResult { IsError = isError, Content = [new TextContentBlock { Text = "Not cancelled: already shipped" }] };
+        object returned = asJson ? JsonSerializer.SerializeToElement(mcp, McpJsonUtilities.DefaultOptions) : mcp;
+        var inner = AIFunctionFactory.Create(() => returned, "get_order",
+            serializerOptions: McpJsonUtilities.DefaultOptions);
+        var sink = new ListSink();
+        var fn = Wrap(new RawResult(inner, returned), Support, sink);
+
+        var result = await fn.InvokeAsync(Args(), TestContext.CancellationToken);
+
+        var res = sink.Events.OfType<ToolResultEvent>().Single();
+        Assert.AreEqual(expectedOk, res.Ok);
+        Assert.Contains("Not cancelled: already shipped", res.Text);
+        Assert.AreEqual(res.Text, result?.ToString());
+    }
+
+    /// <summary>Returns the object as it is; AIFunctionFactory alone would serialize it first.</summary>
+    private sealed class RawResult(AIFunction inner, object result) : DelegatingAIFunction(inner)
+    {
+        protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<object?>(result);
     }
 
     [TestMethod]

@@ -5,6 +5,7 @@ using eShop.Assistant.Tools;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 
 namespace eShop.Assistant.Policy;
 
@@ -60,6 +61,8 @@ public sealed class PolicyFunction(
             }
 
             var result = await base.InvokeCoreAsync(arguments, cancellationToken);
+            // McpClientTool does not throw when the server reports a failure; it returns the result with isError set.
+            ok = !IsErrorResult(result);
             text = Truncate(result switch
             {
                 null => string.Empty,
@@ -84,7 +87,10 @@ public sealed class PolicyFunction(
             else
             {
                 logger.LogError(ex, "Tool {Tool} failed for {User}", Name, context.Sub);
-                text = "error: the tool call failed";
+                // A destructive request may have reached the server before the failure.
+                text = decision == PolicyDecision.NeedsApproval
+                    ? $"error: {Name} failed; the outcome is unknown — check with get_order"
+                    : "error: the tool call failed";
             }
         }
         finally
@@ -102,6 +108,14 @@ public sealed class PolicyFunction(
         await sink.WriteAsync(new ToolCallEvent(id, Name, args, "denied", layer), ct);
         return text;
     }
+
+    private static bool IsErrorResult(object? result) => result switch
+    {
+        CallToolResult r => r.IsError == true,
+        JsonElement { ValueKind: JsonValueKind.Object } e =>
+            e.TryGetProperty("isError", out var isError) && isError.ValueKind == JsonValueKind.True,
+        _ => false,
+    };
 
     private string Truncate(string text) =>
         text.Length > maxResultChars ? text[..maxResultChars] + TruncatedMarker : text;
