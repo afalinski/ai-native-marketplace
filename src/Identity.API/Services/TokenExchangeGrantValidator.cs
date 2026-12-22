@@ -9,9 +9,12 @@ public class TokenExchangeGrantValidator : IExtensionGrantValidator
 
     private readonly ITokenValidator _tokenValidator;
     private readonly ILogger<TokenExchangeGrantValidator> _logger;
+    private readonly IReadOnlyDictionary<string, (string SourceAudience, string TargetScope)> _rules;
 
-    public TokenExchangeGrantValidator(ITokenValidator tokenValidator, ILogger<TokenExchangeGrantValidator> logger)
+    public TokenExchangeGrantValidator(ITokenValidator tokenValidator, IConfiguration configuration,
+        ILogger<TokenExchangeGrantValidator> logger)
     {
+        _rules = TokenExchangeRules.For(configuration);
         _tokenValidator = tokenValidator;
         _logger = logger;
     }
@@ -52,7 +55,7 @@ public class TokenExchangeGrantValidator : IExtensionGrantValidator
             return;
         }
 
-        if (callerId is null || !TokenExchangeRules.Allowed.TryGetValue(callerId, out var rule))
+        if (callerId is null || !_rules.TryGetValue(callerId, out var rule))
         {
             Fail(context, TokenRequestErrors.InvalidGrant, callerId, "client is not allowed to exchange tokens");
             return;

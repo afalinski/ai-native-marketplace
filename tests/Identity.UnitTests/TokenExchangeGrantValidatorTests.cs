@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.Security.Claims;
 using System.Text.Json.Nodes;
 using Duende.IdentityModel;
@@ -6,6 +6,7 @@ using Duende.IdentityServer;
 using Duende.IdentityServer.Models;
 using Duende.IdentityServer.Validation;
 using eShop.Identity.API.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -15,6 +16,8 @@ namespace eShop.Identity.UnitTests;
 public class TokenExchangeGrantValidatorTests
 {
     private const string AccessTokenType = "urn:ietf:params:oauth:token-type:access_token";
+
+    private const string McpUrl = "http://localhost:5230/mcp";
 
     private readonly ITokenValidator _tokenValidator = Substitute.For<ITokenValidator>();
 
@@ -38,7 +41,7 @@ public class TokenExchangeGrantValidatorTests
     public async Task NestedAct_WhenSubjectAlreadyDelegated()
     {
         var previous = new Claim("act", "{\"client_id\":\"eshop-assistant\"}", IdentityServerConstants.ClaimValueTypes.Json);
-        var context = await ExchangeAsync("eshop-mcp", ["eshop-mcp"], "orders", extraClaims: [previous]);
+        var context = await ExchangeAsync("eshop-mcp", [McpUrl], "orders", extraClaims: [previous]);
 
         Assert.IsFalse(context.Result.IsError, context.Result.Error);
         var json = JsonNode.Parse(ActClaim(context).Value)!.AsObject();
@@ -50,7 +53,7 @@ public class TokenExchangeGrantValidatorTests
     public async Task MalformedPreviousAct_InvalidGrant()
     {
         var bad = new Claim("act", "not json", IdentityServerConstants.ClaimValueTypes.Json);
-        var context = await ExchangeAsync("eshop-mcp", ["eshop-mcp"], "orders", extraClaims: [bad]);
+        var context = await ExchangeAsync("eshop-mcp", [McpUrl], "orders", extraClaims: [bad]);
 
         AssertError(context, "invalid_grant");
     }
@@ -63,7 +66,7 @@ public class TokenExchangeGrantValidatorTests
     public async Task NonObjectPreviousAct_InvalidGrant(string value)
     {
         var bad = new Claim("act", value, IdentityServerConstants.ClaimValueTypes.Json);
-        var context = await ExchangeAsync("eshop-mcp", ["eshop-mcp"], "orders", extraClaims: [bad]);
+        var context = await ExchangeAsync("eshop-mcp", [McpUrl], "orders", extraClaims: [bad]);
 
         AssertError(context, "invalid_grant");
     }
@@ -76,7 +79,7 @@ public class TokenExchangeGrantValidatorTests
             new Claim("act", "{\"client_id\":\"eshop-assistant\"}", IdentityServerConstants.ClaimValueTypes.Json),
             new Claim("act", "{\"client_id\":\"other\"}", IdentityServerConstants.ClaimValueTypes.Json),
         ];
-        var context = await ExchangeAsync("eshop-mcp", ["eshop-mcp"], "orders", extraClaims: acts);
+        var context = await ExchangeAsync("eshop-mcp", [McpUrl], "orders", extraClaims: acts);
 
         AssertError(context, "invalid_grant");
     }
@@ -162,6 +165,22 @@ public class TokenExchangeGrantValidatorTests
         AssertError(context, "invalid_scope");
     }
 
+    [TestMethod]
+    public async Task OldLogicalAudience_IsNoLongerAccepted()
+    {
+        var context = await ExchangeAsync("eshop-mcp", ["eshop-mcp"], "orders");
+
+        AssertError(context, "invalid_grant");
+    }
+
+    [TestMethod]
+    public async Task McpClient_WithoutConfiguredUrl_InvalidGrant()
+    {
+        var context = await ExchangeAsync("eshop-mcp", [McpUrl], "orders", mcpUrl: null);
+
+        AssertError(context, "invalid_grant");
+    }
+
     private static void AssertError(ExtensionGrantValidationContext context, string error)
     {
         Assert.IsTrue(context.Result.IsError);
@@ -179,7 +198,8 @@ public class TokenExchangeGrantValidatorTests
         string tokenType = AccessTokenType,
         bool validToken = true,
         string subject = "42",
-        Claim[] extraClaims = null)
+        Claim[] extraClaims = null,
+        string mcpUrl = McpUrl)
     {
         var claims = audiences.Select(a => new Claim(JwtClaimTypes.Audience, a)).ToList();
         if (subject != null)
@@ -211,7 +231,10 @@ public class TokenExchangeGrantValidatorTests
             },
         };
 
-        var validator = new TokenExchangeGrantValidator(_tokenValidator, NullLogger<TokenExchangeGrantValidator>.Instance);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string> { ["McpResourceUrl"] = mcpUrl })
+            .Build();
+        var validator = new TokenExchangeGrantValidator(_tokenValidator, configuration, NullLogger<TokenExchangeGrantValidator>.Instance);
         await validator.ValidateAsync(context);
         return context;
     }

@@ -97,10 +97,11 @@ claude
 
 ## Authorization
 
-- **Token.** `/mcp` accepts only a JWT from Identity.API with audience `eshop-mcp`. A request without one gets 401 with a link to the metadata at `/.well-known/oauth-protected-resource/mcp`, which names Identity.API as the authorization server.
+- **Token.** `/mcp` accepts only a JWT from Identity.API whose audience is the canonical URL of this server (`http://localhost:5230/mcp`). A request without one gets 401 with a link to the metadata at `/.well-known/oauth-protected-resource/mcp`, which names Identity.API as the authorization server.
 - **Role.** Every tool except `search_catalog` requires the role `support`.
-- **Two kinds of callers.** Claude Code signs the user in with the `claude-code` client. The eShop Assistant exchanges its user's token for an `eshop-mcp` token (RFC 8693 token exchange, client `eshop-assistant`).
-- **Resource parameter.** MCP clients send the server URL as `resource` (RFC 8707). Identity.API has no resource with that name and would answer `invalid_target`. For the `claude-code` client and this one URL it removes the parameter. The audience still comes from the `eshop-mcp` scope. If you change the server URL, change `.mcp.json` too; the AppHost passes its own endpoint to Identity.API.
+- **Two kinds of callers.** Claude Code signs the user in with the `claude-code` client. The eShop Assistant exchanges its user's token for a token for this server (RFC 8693 token exchange, client `eshop-assistant`, scope `eshop-mcp`).
+- **Resource parameter (RFC 8707).** MCP clients send the server URL as `resource`. Identity.API has an API resource named by that URL, with the scope `eshop-mcp`, so the token is bound to this server. The AppHost gives the same URL to Identity.API (`McpResourceUrl`) and to the server (`Mcp:ResourceUrl`), which uses it as the accepted audience and as `resource` in its metadata. Without the URL, Identity.API does not register the resource or the scope, and the server does not start. If you change the URL, change `.mcp.json` too.
+- **Duende license.** Duende IdentityServer counts resource indicators ("resource isolation") as an Enterprise Edition feature. Without a license key it works for development and testing and writes a license message to the log; production use needs that license.
 
 ## Tools, resources and prompts
 
@@ -129,7 +130,7 @@ Reads:
 
 Action:
 
-- **4. Cancel only through the API.** `cancel_order` never touches the database. It exchanges the caller's `eshop-mcp` token for an Ordering.API token (RFC 8693 token exchange, client `eshop-mcp`, scope `orders`) and calls Ordering.API with it. The domain rules run as normal.
+- **4. Cancel only through the API.** `cancel_order` never touches the database. It exchanges the caller's token for an Ordering.API token (RFC 8693 token exchange, client `eshop-mcp`, scope `orders`) and calls Ordering.API with it. The domain rules run as normal.
 - **5. Elicitation.** Before the call, the server asks the human to confirm. The dialog shows the order id, buyer, items, total, status and the reason.
 - **6. Signed state.** The question carries a `requestState`. It is signed, valid for 5 minutes, and bound to the order id and the reason. An answer without a matching state is refused, with no database read and no API call.
 - **7. Re-check.** After the yes, the server loads the order again. If the order can no longer be cancelled (for example it is now Paid), nothing is sent.

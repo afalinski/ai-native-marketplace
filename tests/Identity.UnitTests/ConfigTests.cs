@@ -1,4 +1,4 @@
-using Duende.IdentityServer.Models;
+﻿using Duende.IdentityServer.Models;
 using eShop.Identity.API.Configuration;
 using Microsoft.Extensions.Configuration;
 
@@ -14,7 +14,10 @@ public class ConfigTests
             .AddInMemoryCollection(values.ToDictionary(v => v.Key, v => v.Value))
             .Build();
 
+    private const string McpUrl = "http://localhost:5230/mcp";
+
     private static IConfiguration Full() => Build(
+        ("McpResourceUrl", McpUrl),
         ("McpClientSecret", "mcp-secret"),
         ("AssistantClientSecret", "assistant-secret"),
         ("AssistantUiClient", "https://ui.example"));
@@ -22,14 +25,14 @@ public class ConfigTests
     [TestMethod]
     public void ApiResources_HaveScopesAndRoleClaim()
     {
-        var apis = Config.GetApis().ToDictionary(a => a.Name);
-        var scopes = Config.GetApiScopes().Select(s => s.Name).ToList();
+        var apis = Config.GetApis(Full()).ToDictionary(a => a.Name);
+        var scopes = Config.GetApiScopes(Full()).Select(s => s.Name).ToList();
 
-        foreach (var name in new[] { "assistant", "eshop-mcp", "orders" })
+        foreach (var (name, scope) in new[] { ("assistant", "assistant"), (McpUrl, "eshop-mcp"), ("orders", "orders") })
         {
-            CollectionAssert.Contains(apis[name].Scopes.ToList(), name);
+            CollectionAssert.Contains(apis[name].Scopes.ToList(), scope);
             CollectionAssert.Contains(apis[name].UserClaims.ToList(), "role");
-            CollectionAssert.Contains(scopes, name);
+            CollectionAssert.Contains(scopes, scope);
         }
     }
 
@@ -109,12 +112,28 @@ public class ConfigTests
 
     // The access token takes "aud" and the user claims from the API resources of the granted scope.
     [TestMethod]
-    public void McpScope_GivesMcpAudienceAndRoleClaim()
+    public void McpResource_IsNamedByTheServerUrl_AndCarriesTheScope()
     {
-        var api = Config.GetApis().Single(a => a.Scopes.Contains("eshop-mcp"));
+        var api = Config.GetApis(Full()).Single(a => a.Scopes.Contains("eshop-mcp"));
 
-        Assert.AreEqual("eshop-mcp", api.Name);
+        Assert.AreEqual(McpUrl, api.Name);
+        CollectionAssert.AreEquivalent(new[] { "eshop-mcp" }, api.Scopes.ToList());
         CollectionAssert.Contains(api.UserClaims.ToList(), "role");
+    }
+
+    // A resource with a logical name would give tokens that are not bound to the server, so there is none.
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("  ")]
+    public void McpResource_WithoutUrl_NotRegistered(string url)
+    {
+        var configuration = url is null ? Build() : Build(("McpResourceUrl", url));
+
+        CollectionAssert.DoesNotContain(Config.GetApiScopes(configuration).Select(s => s.Name).ToList(), "eshop-mcp");
+        Assert.IsFalse(Config.GetApis(configuration).Any(a => a.Scopes.Contains("eshop-mcp")));
+        CollectionAssert.AreEquivalent(
+            new[] { "assistant", "basket", "orders", "webhooks" }, Config.GetApis(configuration).Select(a => a.Name).ToList());
     }
 
     [TestMethod]

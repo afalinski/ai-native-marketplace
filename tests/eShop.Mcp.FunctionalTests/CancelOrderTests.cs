@@ -74,7 +74,7 @@ public sealed class CancelOrderTests : IAsyncLifetime
         var call = Assert.Single(_ordering.Calls);
         var forwarded = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(call.Token);
         Assert.Equal("test-user", forwarded.Subject);
-        Assert.Contains("eshop-mcp", forwarded.Audiences);
+        Assert.Contains(TestTokens.ResourceUrl, forwarded.Audiences);
     }
 
     [Fact]

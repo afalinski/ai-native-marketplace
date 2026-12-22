@@ -12,6 +12,9 @@ public static class TestTokens
 {
     public const string Issuer = "https://identity.test";
 
+    // The canonical URL of the server under test, and so the audience of its tokens.
+    public const string ResourceUrl = "http://localhost/mcp";
+
     public static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "test-key" };
 
     public static string Create(string audience, string sub, string? role)
