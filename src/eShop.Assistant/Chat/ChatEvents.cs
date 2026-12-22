@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace eShop.Assistant.Chat;
 
 public abstract record ChatEvent(string Type);
@@ -17,7 +19,13 @@ public sealed record ConfirmRequiredEvent(
     Guid ApprovalId,
     string Tool,
     IReadOnlyDictionary<string, object?> Arguments,
-    DateTimeOffset ExpiresAt) : ChatEvent("confirm_required");
+    DateTimeOffset ExpiresAt,
+    ApprovalPreview? Preview = null) : ChatEvent("confirm_required");
+
+/// <summary>
+/// What the host read before it asked: the data of the read tool, or a note that says why there is none.
+/// </summary>
+public sealed record ApprovalPreview(string Tool, bool Ok, JsonElement? Data, string? Note);
 
 public sealed record LimitReachedEvent(string Limit) : ChatEvent("limit_reached");
 

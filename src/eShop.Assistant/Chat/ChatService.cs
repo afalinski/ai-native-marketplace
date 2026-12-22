@@ -36,9 +36,13 @@ public sealed class ChatService(
         {
             var role = policy.RoleOf(user);
             var context = new PolicyCallContext(sub, role, id);
-            var tools = await UserToolset.BuildAsync(
+            UserToolset? tools = null;
+            // The preview tool is looked up when a card is about to be made, after the set is built.
+            var previews = new DestructivePreviews(_options.DestructivePreviews, name => tools?.Find(name));
+            tools = await UserToolset.BuildAsync(
                 toolSource, user, policy, role,
-                tool => new PolicyFunction(tool, context, policy, gate, sink, logger, _options.ToolResultMaxChars), ct);
+                tool => new PolicyFunction(
+                    tool, context, policy, gate, sink, logger, _options.ToolResultMaxChars, previews), ct);
 
             var system = prompts.Build(role, tools.AllowedNames);
             var userMessage = new ChatMessage(ChatRole.User, message);

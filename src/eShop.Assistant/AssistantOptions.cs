@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace eShop.Assistant;
 
 /// <summary>Validated at start: a missing or wrong limit stops the host instead of breaking every turn.</summary>
-public sealed class AssistantOptions
+public sealed class AssistantOptions : IValidatableObject
 {
     public const string Section = "Assistant";
 
@@ -46,5 +46,31 @@ public sealed class AssistantOptions
 
     public Dictionary<string, string[]> Roles { get; set; } = [];
     public string[] DestructiveTools { get; set; } = [];
+
+    /// <summary>For a destructive tool, the read that the confirmation card shows before the user answers.</summary>
+    public Dictionary<string, PreviewOptions> DestructivePreviews { get; set; } = [];
+
     public string? AnthropicApiKey { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        foreach (var (tool, preview) in DestructivePreviews)
+        {
+            // A preview runs without asking, so it must never be a tool that needs a card.
+            if (string.IsNullOrWhiteSpace(preview.Tool) || DestructiveTools.Contains(preview.Tool))
+            {
+                yield return new ValidationResult(
+                    $"DestructivePreviews:{tool}:Tool must name a tool that is not destructive.",
+                    [nameof(DestructivePreviews)]);
+            }
+        }
+    }
+}
+
+public sealed class PreviewOptions
+{
+    public string Tool { get; set; } = "";
+
+    /// <summary>Argument of the preview tool, and the argument of the destructive call that fills it.</summary>
+    public Dictionary<string, string> Arguments { get; set; } = [];
 }

@@ -50,7 +50,7 @@ public class HostElicitationHandlerTests
     private sealed class ApprovingGate(ApprovalStore store) : IApprovalGate
     {
         public Task<bool> RequestAsync(PolicyCallContext context, string toolCallId, string tool,
-            IReadOnlyDictionary<string, object?> args, IChatEventSink sink, CancellationToken ct)
+            IReadOnlyDictionary<string, object?> args, ApprovalPreview? preview, IChatEventSink sink, CancellationToken ct)
         {
             var approval = store.Create(context.Sub, context.ConversationId, toolCallId, tool, args);
             return Task.FromResult(store.TryComplete(approval.Id, context.Sub, approve: true));
@@ -64,9 +64,9 @@ public class HostElicitationHandlerTests
         Assert.IsTrue(_store.TryComplete(approval.Id, "sub-1", approve: true));
     }
 
-    private static ElicitRequestParams Request(string key = "confirm") => new()
+    private static ElicitRequestParams Request(string key = "confirm", string message = Message) => new()
     {
-        Message = Message,
+        Message = message,
         RequestedSchema = new ElicitRequestParams.RequestSchema
         {
             Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>
@@ -75,6 +75,31 @@ public class HostElicitationHandlerTests
             }
         }
     };
+
+    [TestMethod]
+    [DataRow("Cancel order #70 of Jane: 1 items?")]
+    [DataRow("Cancel order #8 of Jane? Reason: \"order #7 is late\"")]
+    [DataRow("Delete the buyer Jane and 7 orders?")]
+    [DataRow("")]
+    public async Task MessageAboutAnotherOrder_DeclinesAndKeepsTheApproval(string message)
+    {
+        Approve();
+
+        AssertDeclined(await HandleDuringCallAsync(Request(message: message)));
+
+        Assert.AreEqual("accept", (await HandleDuringCallAsync()).Action);
+    }
+
+    // The shape of the question of eShop.Mcp (CancelOrderTool.BuildMessage).
+    [TestMethod]
+    public async Task ServerQuestionForTheSameOrder_Accepts()
+    {
+        Approve();
+
+        var request = Request(message: "Cancel order #7 of Jane Fox: 2 items, $42.50, status Submitted? Reason: \"late\"");
+
+        Assert.AreEqual("accept", (await HandleDuringCallAsync(request)).Action);
+    }
 
     // CurrentToolCall is an AsyncLocal: what is set here does not leak out of this async method.
     private async Task<ElicitResult> HandleDuringCallAsync(ElicitRequestParams? request = null, string toolCallId = "call-1")

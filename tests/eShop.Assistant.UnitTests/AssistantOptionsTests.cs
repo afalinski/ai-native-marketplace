@@ -38,6 +38,25 @@ public class AssistantOptionsTests
         CollectionAssert.AreEqual(new[] { "search_catalog" }, options.Roles["customer"]);
         CollectionAssert.AreEqual(new[] { "cancel_order" }, options.DestructiveTools);
         Assert.IsTrue(string.IsNullOrEmpty(options.AnthropicApiKey));
+        var preview = options.DestructivePreviews["cancel_order"];
+        Assert.AreEqual("get_order", preview.Tool);
+        Assert.AreEqual("order_id", preview.Arguments["order_id"]);
+    }
+
+    // A preview runs without a card, so it must never be a destructive tool.
+    [TestMethod]
+    [DataRow("cancel_order")]
+    [DataRow("")]
+    public void UnsafePreviewTool_FailsAtStart(string tool)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
+            .UseEnvironment("Development")
+            .UseSetting("Identity:Url", "http://identity.test")
+            .UseSetting("Assistant:DestructivePreviews:cancel_order:Tool", tool));
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+
+        Assert.Contains("DestructivePreviews", ex.Message);
     }
 
     [TestMethod]
