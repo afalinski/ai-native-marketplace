@@ -1,4 +1,5 @@
-﻿using eShop.Ordering.API.Extensions;
+﻿using System.Security.Claims;
+using eShop.Ordering.API.Extensions;
 using Microsoft.AspNetCore.Http.HttpResults;
 using CardType = eShop.Ordering.API.Application.Queries.CardType;
 using Order = eShop.Ordering.API.Application.Queries.Order;
@@ -10,7 +11,7 @@ public static class OrdersApi
         var api = app.MapGroup("api/orders").HasApiVersion(1.0);
 
         api.MapPut("/cancel", CancelOrderAsync).RequireAuthorization(CancelOrderPolicy.Name);
-        api.MapPut("/ship", ShipOrderAsync);
+        api.MapPut("/ship", ShipOrderAsync).RequireAuthorization(ShipOrderPolicy.Name);
         api.MapGet("{orderId:int}", GetOrderAsync);
         api.MapGet("/", GetOrdersByUserAsync);
         api.MapGet("/cardtypes", GetCardTypesAsync);
@@ -23,11 +24,21 @@ public static class OrdersApi
     public static async Task<Results<Ok, BadRequest<string>, ProblemHttpResult>> CancelOrderAsync(
         [FromHeader(Name = "x-requestid")] Guid requestId,
         CancelOrderCommand command,
+        ClaimsPrincipal user,
         [AsParameters] OrderServices services)
     {
         if (requestId == Guid.Empty)
         {
             return TypedResults.BadRequest("Empty GUID is not valid for request ID");
+        }
+
+        // Checked here, before the command is sent: the policy cannot see the order, and the command handler
+        // can only answer true or false (IdentifiedCommandHandler also reports a repeated request ID as success).
+        // An order that does not exist is left to the handler, which fails as before.
+        if (!CancelOrderPolicy.IsSupport(user)
+            && await services.Queries.IsOrderOfAnotherUserAsync(command.OrderNumber, services.IdentityService.GetUserIdentity()))
+        {
+            return TypedResults.Problem(detail: "Only the buyer of the order or support can cancel it.", statusCode: 403);
         }
 
         var requestCancelOrder = new IdentifiedCommand<CancelOrderCommand, bool>(command, requestId);

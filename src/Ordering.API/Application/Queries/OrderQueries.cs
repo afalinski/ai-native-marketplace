@@ -34,6 +34,10 @@ public class OrderQueries(OrderingContext context)
         };
     }
 
+    // Order.UserId of the create request (the "sub" of the shopper's token) is stored as Buyer.IdentityGuid.
+    public Task<bool> IsOrderOfAnotherUserAsync(int orderId, string userId)
+        => context.Orders.AnyAsync(o => o.Id == orderId && (o.Buyer == null || o.Buyer.IdentityGuid != userId));
+
     public async Task<IEnumerable<OrderSummary>> GetOrdersFromUserAsync(string userId)
     {
         return await context.Orders

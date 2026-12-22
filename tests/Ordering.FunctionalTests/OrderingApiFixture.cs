@@ -1,6 +1,9 @@
 ﻿using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using eShop.EventBus.Events;
+using eShop.Ordering.API.Application.IntegrationEvents;
 
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Hosting;
 
@@ -39,6 +42,11 @@ public sealed class OrderingApiFixture : WebApplicationFactory<Program>, IAsyncL
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<IStartupFilter>(new AutoAuthorizeStartupFilter());
+            // The outbox finds event types in the entry assembly, which here is the test assembly, so publishing
+            // after a successful command would fail the request. No test reads the events.
+            services.AddTransient<IOrderingIntegrationEventService, NoIntegrationEvents>();
+            // Only the keys and the issuer are replaced: audience validation stays as Ordering.API sets it up.
+            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, TestTokens.TrustTestKey);
         });
         return base.CreateHost(builder);
     }
@@ -61,6 +69,13 @@ public sealed class OrderingApiFixture : WebApplicationFactory<Program>, IAsyncL
     {
         await _app.StartAsync();
         _postgresConnectionString = await Postgres.Resource.GetConnectionStringAsync();
+    }
+
+    private sealed class NoIntegrationEvents : IOrderingIntegrationEventService
+    {
+        public Task AddAndSaveEventAsync(IntegrationEvent evt) => Task.CompletedTask;
+
+        public Task PublishEventsThroughEventBusAsync(Guid transactionId) => Task.CompletedTask;
     }
 
     private class AutoAuthorizeStartupFilter : IStartupFilter
