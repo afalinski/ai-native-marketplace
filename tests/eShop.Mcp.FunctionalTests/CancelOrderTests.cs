@@ -1,5 +1,8 @@
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 using eShop.Mcp.Ordering;
 using eShop.Mcp.Tools;
@@ -182,14 +185,17 @@ public sealed class CancelOrderTests : IAsyncLifetime
         Assert.Empty(_ordering.Calls);
     }
 
-    // An empty elicitation capability means form mode (spec, backwards compatibility).
+    // An empty elicitation capability means form mode (spec, backwards compatibility). The SDK client writes it as
+    // {"form":{}}, so the request is rewritten on the way out to put a real {} on the wire.
     [Fact]
     public async Task Empty_elicitation_capability_is_asked()
     {
-        var client = await CreateClientAsync(_ => Answer("accept", true), new ElicitationCapability());
+        var wire = new EmptyElicitationCapabilityHandler();
+        var client = await CreateClientAsync(_ => Answer("accept", true), new ElicitationCapability(), wire);
 
         var (text, isError) = await CancelAsync(client, AwaitingValidationOrder);
 
+        Assert.True(wire.Rewritten > 0);
         Assert.False(isError, text);
         Assert.Single(_ordering.Calls);
     }
@@ -442,11 +448,31 @@ public sealed class CancelOrderTests : IAsyncLifetime
         return ValueTask.FromResult(result);
     }
 
+    private sealed class EmptyElicitationCapabilityHandler : DelegatingHandler
+    {
+        public int Rewritten { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            const string sent = "\"elicitation\":{\"form\":{}}";
+            if (request.Content is { } content && await content.ReadAsStringAsync(cancellationToken) is var body && body.Contains(sent))
+            {
+                var rewritten = new StringContent(body.Replace(sent, "\"elicitation\":{}"));
+                rewritten.Headers.ContentType = content.Headers.ContentType;
+                request.Content = rewritten;
+                Rewritten++;
+            }
+
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
     private static void AssertFacts(string status, ElicitRequestParams request) =>
         Assert.Equal(CancelQuestions.Facts(status), request.Meta?[CancelQuestions.MetaKey]?.ToJsonString());
 
     private async Task<McpClient> CreateClientAsync(
-        Func<ElicitRequestParams, ValueTask<ElicitResult>>? handler, ElicitationCapability elicitation = null)
+        Func<ElicitRequestParams, ValueTask<ElicitResult>>? handler, ElicitationCapability elicitation = null,
+        DelegatingHandler wire = null)
     {
         var options = new McpClientOptions();
         if (elicitation is not null)
@@ -459,7 +485,7 @@ public sealed class CancelOrderTests : IAsyncLifetime
             options.Handlers = new McpClientHandlers { ElicitationHandler = (request, _) => handler(request!) };
         }
 
-        var client = await _factory.CreateClientAsync(options);
+        var client = await _factory.CreateClientAsync(options, handler: wire);
         _clients.Add(client);
         return client;
     }

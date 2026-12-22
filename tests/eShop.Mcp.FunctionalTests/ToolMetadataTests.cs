@@ -81,7 +81,7 @@ public sealed class ToolMetadataTests : IAsyncLifetime
     [InlineData("get_order", "buyerName and lines[].productName")]
     [InlineData("find_orders", "buyerName")]
     [InlineData("find_stuck_orders", "buyerName")]
-    [InlineData("get_buyer_summary", "buyerName")]
+    [InlineData("get_buyer_summary", "buyerName, and the names listed in the error,")]
     public async Task Customer_entered_fields_are_described_as_untrusted(string name, string fields)
     {
         var tool = (await ListToolsAsync()).Single(t => t.Name == name);

@@ -24,7 +24,7 @@ public sealed class CancelOrderTool
     private const string ConfirmKey = "confirm";
 
     // The facts of the question, for a host that answers by itself. The message is for a human and may be reworded.
-    private const string FactsMetaKey = "eshop/cancel";
+    private const string FactsMetaKey = "io.github.afalinski.eshop/cancel";
     private const int MaxReasonLength = 200;
 
     private readonly OrderTools _orders;

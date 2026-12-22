@@ -15,7 +15,7 @@ namespace eShop.Assistant.Tools;
 public sealed class HostElicitationHandler(ApprovalStore store)
 {
     private const string ConfirmKey = "confirm";
-    private const string FactsMetaKey = "eshop/cancel";
+    private const string FactsMetaKey = "io.github.afalinski.eshop/cancel";
 
     public async ValueTask<ElicitResult> HandleAsync(ElicitRequestParams? request, CancellationToken ct)
     {
@@ -65,11 +65,12 @@ public sealed class HostElicitationHandler(ApprovalStore store)
     }
 
     // The status in the facts, or null unless they are complete and name the tool and the order of the running call.
+    // The status goes into text that the model reads, so it must be one word of letters.
     private static string? StatusAskedAbout(JsonObject? meta, ToolCallInfo call) =>
         meta?[FactsMetaKey] is JsonObject facts
         && facts["tool"] is JsonValue tool && tool.TryGetValue<string>(out var name) && name == call.Tool
         && facts["orderId"] is JsonValue order && order.TryGetValue<int>(out var orderId) && orderId == call.OrderId
-        && facts["status"] is JsonValue value && value.TryGetValue<string>(out var status) && status.Length > 0
+        && facts["status"] is JsonValue value && value.TryGetValue<string>(out var status) && status.Length > 0 && status.All(char.IsAsciiLetter)
             ? status
             : null;
 

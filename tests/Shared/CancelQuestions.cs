@@ -9,7 +9,7 @@ internal static class CancelQuestions
 
     public const string Reason = "customer asked";
 
-    public const string MetaKey = "eshop/cancel";
+    public const string MetaKey = "io.github.afalinski.eshop/cancel";
 
     public const string First =
         "Cancel order #9002 of Jane Fox: 3 items, $249.97, status AwaitingValidation? Reason: \"customer asked\"";
