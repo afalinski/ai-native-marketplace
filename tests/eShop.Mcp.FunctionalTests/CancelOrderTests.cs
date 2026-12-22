@@ -74,7 +74,7 @@ public sealed class CancelOrderTests : IAsyncLifetime
         var call = Assert.Single(_ordering.Calls);
         var forwarded = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(call.Token);
         Assert.Equal("test-user", forwarded.Subject);
-        Assert.Contains("eshop-mcp", forwarded.Audiences);
+        Assert.Contains(TestTokens.ResourceUrl, forwarded.Audiences);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class CancelOrderTests : IAsyncLifetime
     public async Task Accept_for_other_order_is_refused()
     {
         var client = await CreateClientAsync(_ => Answer("decline"));
-        var stateForOrderA = _factory.Services.GetRequiredService<CancelConfirmation>().Protect(PaidOrder, "customer asked", "AwaitingValidation");
+        var stateForOrderA = _factory.Services.GetRequiredService<CancelConfirmation>().Protect(PaidOrder, "customer asked", "AwaitingValidation", Me);
 
         var (text, isError) = await CancelWithAnswerAsync(client, AwaitingValidationOrder, stateForOrderA);
 
@@ -248,6 +248,92 @@ public sealed class CancelOrderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task State_of_this_caller_is_accepted()
+    {
+        var client = await CreateClientAsync(_ => Answer("decline"));
+
+        var (text, isError) = await CancelWithAnswerAsync(client, AwaitingValidationOrder, StateFor(Me));
+
+        Assert.False(isError, text);
+        Assert.Single(_ordering.Calls);
+    }
+
+    [Theory]
+    [InlineData("another-user", TestTokens.ClientId)]
+    [InlineData("test-user", "another-client")]
+    public async Task State_of_another_caller_is_refused(string sub, string clientId)
+    {
+        var client = await CreateClientAsync(_ => Answer("decline"));
+
+        var (text, isError) = await CancelWithAnswerAsync(client, AwaitingValidationOrder, StateFor(new CancelCaller(sub, clientId)));
+
+        Assert.True(isError);
+        Assert.Equal(MismatchText, text);
+        Assert.Empty(_ordering.Calls);
+    }
+
+    [Fact]
+    public async Task State_is_used_only_once()
+    {
+        var client = await CreateClientAsync(_ => Answer("decline"));
+        var state = StateFor(Me);
+
+        await CancelWithAnswerAsync(client, AwaitingValidationOrder, state);
+        var (text, isError) = await CancelWithAnswerAsync(client, AwaitingValidationOrder, state);
+
+        Assert.True(isError);
+        Assert.Equal(MismatchText, text);
+        Assert.Single(_ordering.Calls);
+    }
+
+    [Fact]
+    public async Task Status_changed_before_yes_asks_again_and_does_not_apply_the_old_yes()
+    {
+        var questions = new List<string>();
+        var client = await CreateClientAsync(request =>
+        {
+            questions.Add(request.Message);
+            if (questions.Count > 1)
+            {
+                return Answer("decline");
+            }
+
+            // The saga moves the order on while the user is deciding; it can still be cancelled.
+            _fixture.RunAdminSqlAsync("UPDATE ordering.orders SET \"OrderStatus\" = 'StockConfirmed' WHERE \"Id\" = 9002").GetAwaiter().GetResult();
+            return Answer("accept", true);
+        });
+
+        var (text, _) = await CancelAsync(client, AwaitingValidationOrder);
+
+        Assert.Equal(2, questions.Count);
+        Assert.StartsWith("The order status changed from AwaitingValidation to StockConfirmed, so your answer was not applied. Cancel order #9002", questions[1]);
+        Assert.Contains("status StockConfirmed?", questions[1]);
+        Assert.Equal("Not cancelled: the user did not confirm.", text);
+        Assert.Empty(_ordering.Calls);
+    }
+
+    [Fact]
+    public async Task Yes_to_the_new_status_cancels_once()
+    {
+        var asked = 0;
+        var client = await CreateClientAsync(_ =>
+        {
+            if (++asked == 1)
+            {
+                _fixture.RunAdminSqlAsync("UPDATE ordering.orders SET \"OrderStatus\" = 'StockConfirmed' WHERE \"Id\" = 9002").GetAwaiter().GetResult();
+            }
+
+            return Answer("accept", true);
+        });
+
+        var (text, isError) = await CancelAsync(client, AwaitingValidationOrder);
+
+        Assert.False(isError, text);
+        Assert.Equal(2, asked);
+        Assert.Single(_ordering.Calls);
+    }
+
+    [Fact]
     public async Task Cancel_tool_is_destructive()
     {
         var client = await CreateClientAsync(_ => Answer("decline"));
@@ -258,6 +344,12 @@ public sealed class CancelOrderTests : IAsyncLifetime
         Assert.True(cancel.ProtocolTool.Annotations!.DestructiveHint);
         Assert.False(cancel.ProtocolTool.Annotations.ReadOnlyHint);
     }
+
+    // The caller of every client that this class creates.
+    private static readonly CancelCaller Me = new("test-user", TestTokens.ClientId);
+
+    private string StateFor(CancelCaller caller) =>
+        _factory.Services.GetRequiredService<CancelConfirmation>().Protect(AwaitingValidationOrder, "customer asked", "AwaitingValidation", caller);
 
     private const string MismatchText = "Not cancelled: confirmation is missing or does not match this order.";
 

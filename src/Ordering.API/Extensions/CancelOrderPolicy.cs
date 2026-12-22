@@ -21,14 +21,17 @@ public static class CancelOrderPolicy
         {
             var user = context.User;
 
-            // Plain user tokens (mobile client) carry no act claim: no extra rule.
-            if (!user.HasClaim(c => c.Type == ActClaim))
+            // The shared authentication setup does not validate the audience, so it is checked here: a token that
+            // Identity.API issued for another API (the assistant SPA, the MCP server) cannot cancel an order.
+            if (!HasAudience(user, OrdersAudience))
             {
-                return true;
+                return false;
             }
 
-            var isSupport = user.HasClaim(c => (c.Type == RoleClaim || c.Type == ClaimTypes.Role) && c.Value == SupportRole);
-            return isSupport && HasAudience(user, OrdersAudience);
+            // Plain user tokens (web app, mobile client) carry no act claim: nothing more to check.
+            // A delegated token acts for someone else's order, so it needs the support role.
+            return !user.HasClaim(c => c.Type == ActClaim)
+                || user.HasClaim(c => (c.Type == RoleClaim || c.Type == ClaimTypes.Role) && c.Value == SupportRole);
         });
     }
 

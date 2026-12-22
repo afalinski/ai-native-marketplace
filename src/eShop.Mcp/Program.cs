@@ -1,6 +1,7 @@
 using eShop.Mcp;
 using eShop.Mcp.Data;
 using eShop.Mcp.Ordering;
+using eShop.Mcp.Resources;
 using eShop.Mcp.Tools;
 using eShop.ServiceDefaults;
 
@@ -37,6 +38,14 @@ if (string.IsNullOrWhiteSpace(identityUrl))
     throw new InvalidOperationException("Identity:Url is not configured. eShop.Mcp does not run without an authorization server.");
 }
 
+// The canonical URL of this server (RFC 8707). Tokens must be issued for it, and the resource metadata names it,
+// so both come from this one value. Fail closed: without it no audience could be checked.
+var resourceUrl = builder.Configuration["Mcp:ResourceUrl"];
+if (string.IsNullOrWhiteSpace(resourceUrl))
+{
+    throw new InvalidOperationException("Mcp:ResourceUrl is not configured. eShop.Mcp does not run without its canonical URL.");
+}
+
 builder.Services
     .AddAuthentication(options =>
     {
@@ -46,7 +55,7 @@ builder.Services
     .AddJwtBearer(options =>
     {
         options.Authority = identityUrl;
-        options.Audience = "eshop-mcp";
+        options.Audience = resourceUrl;
         // Plain HTTP metadata is for local runs only: Development, or an Identity.API on this machine.
         options.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() || new Uri(identityUrl).IsLoopback);
         options.MapInboundClaims = false;
@@ -57,6 +66,7 @@ builder.Services
     {
         options.ResourceMetadata = new()
         {
+            Resource = resourceUrl,
             AuthorizationServers = { identityUrl },
             ScopesSupported = ["eshop-mcp"],
         };
@@ -69,7 +79,8 @@ builder.Services
     .AddAuthorizationFilters()
     .WithToolsFromAssembly()
     .WithResourcesFromAssembly()
-    .WithPromptsFromAssembly();
+    .WithPromptsFromAssembly()
+    .WithCompleteHandler(EShopResources.CompleteAsync);
 
 var app = builder.Build();
 

@@ -12,11 +12,16 @@ public static class TestTokens
 {
     public const string Issuer = "https://identity.test";
 
+    // The canonical URL of the server under test, and so the audience of its tokens.
+    public const string ResourceUrl = "http://localhost/mcp";
+
     public static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "test-key" };
+
+    public const string ClientId = "test-client";
 
     public static string Create(string audience, string sub, string? role)
     {
-        var claims = new List<Claim> { new("sub", sub) };
+        var claims = new List<Claim> { new("sub", sub), new("client_id", ClientId) };
         if (role is not null)
         {
             claims.Add(new Claim("role", role));

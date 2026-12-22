@@ -11,9 +11,32 @@ public class CancelOrderPolicyTests
     private const string Act = """{"client_id":"eshop-mcp"}""";
 
     [TestMethod]
-    public async Task NoAct_Passes()
+    public async Task NoAct_WithOrdersAudience_Passes()
     {
-        Assert.IsTrue(await Evaluate(new Claim("sub", "u1")));
+        Assert.IsTrue(await Evaluate(new Claim("sub", "u1"), new Claim("aud", "orders")));
+    }
+
+    // The SPA's token and the MCP client's token are signed by Identity.API too, but were not issued for Ordering.
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("assistant")]
+    [DataRow("http://localhost:5230/mcp")]
+    public async Task NoAct_WithoutOrdersAudience_Fails(string audience)
+    {
+        var claims = new List<Claim> { new("sub", "u1") };
+        if (audience is not null)
+        {
+            claims.Add(new Claim("aud", audience));
+        }
+
+        Assert.IsFalse(await Evaluate([.. claims]));
+    }
+
+    // The role does not replace the audience.
+    [TestMethod]
+    public async Task NoAct_SupportWithoutOrdersAudience_Fails()
+    {
+        Assert.IsFalse(await Evaluate(new Claim("sub", "u1"), new Claim("role", "support"), new Claim("aud", "assistant")));
     }
 
     [TestMethod]

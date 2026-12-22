@@ -10,9 +10,14 @@ public class IdentityConfigurationTests
     [TestMethod]
     public void ApiResourcesAndScopesStayAligned()
     {
-        var resources = Config.GetApis().Select(resource => resource.Name).Order().ToArray();
-        var scopes = Config.GetApiScopes().Select(scope => scope.Name).Order().ToArray();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["McpResourceUrl"] = "https://mcp.test/mcp" })
+            .Build();
+        var resources = Config.GetApis(configuration).SelectMany(resource =>
+            resource.Scopes.Count == 0 ? [resource.Name] : resource.Scopes).Order().ToArray();
+        var scopes = Config.GetApiScopes(configuration).Select(scope => scope.Name).Order().ToArray();
 
+        // The MCP resource is named by its URL, so resources are compared by their scopes.
         CollectionAssert.AreEqual(resources, scopes);
         CollectionAssert.AreEquivalent(new[] { "assistant", "basket", "eshop-mcp", "orders", "webhooks" }, scopes);
     }
