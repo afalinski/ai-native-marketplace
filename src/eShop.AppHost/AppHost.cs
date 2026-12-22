@@ -57,7 +57,8 @@ var mcp = builder.AddDotnetProject("eshop-mcp", "../eShop.Mcp")
 builder.AddAssistant(identityApi, identityEndpoint, mcp);
 builder.AddClaudeCodeClient(identityApi, mcp);
 
-// Set McpEval=true to start only what the eShop.Mcp evaluation needs.
+// Set McpEval=true to start only what the eShop.Mcp evaluation and the assistant demo need:
+// the services above, the assistant host and its UI.
 if (bool.TryParse(builder.Configuration["McpEval"], out var mcpEval) && mcpEval)
 {
     builder.Build().Run();

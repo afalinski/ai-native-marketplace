@@ -27,7 +27,7 @@ public static class AssistantExtensions
         builder.AddParameter("assistant-ui-port", uiPort.ToString(CultureInfo.InvariantCulture));
         var uiOrigin = string.Create(CultureInfo.InvariantCulture, $"http://localhost:{uiPort}");
 
-        // No launch profile: the endpoint and the environment are all set here.
+        // No launch profile: the endpoint and the environment are set here.
         var assistant = builder.AddDotnetProject("eshop-assistant", "../eShop.Assistant", o => o.ExcludeLaunchProfile = true)
             .WithHttpEndpoint(port: HostPort)
             .WithEnvironment("Identity__Url", identityEndpoint)
@@ -37,16 +37,15 @@ public static class AssistantExtensions
             .WaitFor(identityApi)
             .WaitFor(mcp);
 
-        // Without a model key the host has only its scripted mode, which needs the Development environment.
-        if (builder.ExecutionContext.IsRunMode)
-        {
-            assistant.WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development");
-        }
-
         // The parameter exists only when a key is configured, so that a start without a key does not prompt for one.
         if (!string.IsNullOrEmpty(builder.Configuration["Parameters:anthropic-api-key"]))
         {
             assistant.WithEnvironment("Assistant__AnthropicApiKey", builder.AddParameter("anthropic-api-key", secret: true));
+        }
+        else if (builder.ExecutionContext.IsRunMode)
+        {
+            // Without a model key the host has only its scripted mode, which needs the Development environment.
+            assistant.WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development");
         }
 
         // AddViteApp already has an "http" endpoint, so pin its port instead of adding a second one.

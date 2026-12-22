@@ -91,6 +91,8 @@ public class AssistantExtensionsTests
         var parameter = builder.Resources.OfType<ParameterResource>().Single(p => p.Name == "anthropic-api-key");
         Assert.IsTrue(parameter.Secret);
         Assert.AreSame(parameter, env["Assistant__AnthropicApiKey"]);
+        // Only the scripted mode needs Development, and with a key there is no scripted mode.
+        Assert.IsFalse(env.ContainsKey("ASPNETCORE_ENVIRONMENT"));
     }
 
     [TestMethod]
@@ -108,18 +110,33 @@ public class AssistantExtensionsTests
         AssertEndpoint(url.ValueProviders.Single(), "eshop-mcp");
     }
 
+    [TestMethod]
+    public async Task AddClaudeCodeClient_PublishMode_SetsNothing()
+    {
+        var (builder, identity, identityAnnotations, _, _) = AddAssistant(args: ["--publisher", "manifest"]);
+        var mcp = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "eshop-mcp"));
+        Assert.IsTrue(builder.ExecutionContext.IsPublishMode);
+
+        builder.AddClaudeCodeClient(identity, mcp);
+
+        var env = await GetEnvironment(builder, identity.Resource, identityAnnotations);
+        Assert.IsFalse(env.ContainsKey("ClaudeCodeClient"));
+        Assert.IsFalse(env.ContainsKey("McpResourceUrl"));
+    }
+
     private static (
         IDistributedApplicationBuilder Builder,
         IResourceBuilder<DotnetProjectResource> Identity,
         int IdentityAnnotations,
         IResourceBuilder<DotnetProjectResource> Assistant,
-        IResourceBuilder<ViteAppResource> Ui) AddAssistant(string apiKey = "", string? uiPort = null)
+        IResourceBuilder<ViteAppResource> Ui) AddAssistant(string apiKey = "", string? uiPort = null, string[]? args = null)
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
         {
             AssemblyName = typeof(AssistantExtensionsTests).Assembly.FullName,
             ProjectDirectory = Path.Combine(FindRepositoryRoot(), "src", "eShop.AppHost"),
-            DisableDashboard = true
+            DisableDashboard = true,
+            Args = args ?? []
         });
         // Set both values, so that the machine's environment does not leak into the test.
         builder.Configuration["Parameters:anthropic-api-key"] = apiKey;
