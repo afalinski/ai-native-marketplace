@@ -18,11 +18,14 @@ class AutoAuthorizeMiddleware
         identity.AddClaim(new Claim("sub", IDENTITY_ID));
         identity.AddClaim(new Claim("unique_name", IDENTITY_ID));
         identity.AddClaim(new Claim(ClaimTypes.Name, IDENTITY_ID));
+        // A token issued for Ordering, unless the test asks for another audience.
+        identity.AddClaim(new Claim("aud", httpContext.Request.Headers.TryGetValue("x-test-audience", out var audience)
+            ? audience.ToString()
+            : "orders"));
 
         if (httpContext.Request.Headers.TryGetValue("x-test-delegated", out var delegated))
         {
             identity.AddClaim(new Claim("act", "{\"client_id\":\"eshop-mcp\"}"));
-            identity.AddClaim(new Claim("aud", "orders"));
             if (delegated.ToString().Contains("support"))
             {
                 identity.AddClaim(new Claim("role", "support"));

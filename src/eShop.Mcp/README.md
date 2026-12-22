@@ -142,7 +142,7 @@ The model cannot set `inputResponses`. The MCP client sets them, after it has sh
 
 Prompt injection is handled by the human. The confirmation dialog shows the exact order and the reason, so the human can see what will happen. The model cannot skip the dialog.
 
-The `orders` scope of the `eshop-mcp` client covers all Ordering.API endpoints (for example, it can also ship an order). The server exposes only cancel, but the token itself is not limited to it. For an exchanged token, Ordering.API accepts a cancel only from a `support` user.
+The `orders` scope of the `eshop-mcp` client covers all Ordering.API endpoints (for example, it can also ship an order). The server exposes only cancel, but the token itself is not limited to it. Ordering.API accepts a cancel only with a token issued for it (audience `orders`), and an exchanged token only from a `support` user.
 
 Not covered: a human who confirms without reading, and an attacker who controls the MCP client on the developer machine.
 
