@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { mapTestProjects } from "./testrun.mjs";
+import { mapTestProjects, runTests } from "./testrun.mjs";
 
 function tree() {
   const dir = mkdtempSync(path.join(tmpdir(), "pipe-tr-"));
@@ -38,4 +38,56 @@ test("missing test folders and tools/.claude are ignored; backslashes normalised
       mapTestProjects(["src\\Ordering.API\\a.cs"], dir),
       { unit: ["tests/Ordering.UnitTests"], functional: ["tests/Ordering.FunctionalTests"] });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a changed test project is mapped too (src/Ordering.Domain has no test project of its own)", () => {
+  const dir = tree();
+  try {
+    assert.deepEqual(
+      mapTestProjects(["src/Ordering.Domain/x.cs", "tests/Ordering.UnitTests/XTest.cs", "tests/Nope.UnitTests/y.cs", "tests/README.md"], dir),
+      { unit: ["tests/Ordering.UnitTests"], functional: [] });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const summary = (succeeded, skipped = 0) =>
+  `Test run summary: Passed!\n  total: ${succeeded + skipped}\n  failed: 0\n  succeeded: ${succeeded}\n  skipped: ${skipped}\n`;
+const fakeExec = ({ buildOk = true, testOk = true, out = summary(3) } = {}) => (_cwd, args) =>
+  args[0] === "build" ? { ok: buildOk, out: "", log: "$ dotnet build\n" } : { ok: testOk, out, log: `$ dotnet test\n${out}` };
+
+function withTree(files, exec) {
+  const dir = tree();
+  try {
+    return runTests(dir, files, { exec });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+test("runTests: a passing build with no test step is not green, and the log says why", () => {
+  const r = withTree(["src/Ordering.Domain/x.cs"], fakeExec());
+  assert.equal(r.green, false);
+  assert.equal(r.buildOk, true);
+  assert.equal(r.noTests, true);
+  assert.match(r.log, /NO TESTS RAN: no changed file maps to a test project/);
+});
+
+test("runTests: a test step that executes nothing (all skipped, or zero matched) is not green", () => {
+  for (const exec of [fakeExec({ out: summary(0, 4) }), fakeExec({ testOk: false, out: summary(0) })]) {
+    const r = withTree(["src/Ordering.API/a.cs"], exec);
+    assert.equal(r.green, false);
+    assert.equal(r.noTests, true);
+    assert.match(r.log, /NO TESTS RAN: tests\/Ordering\.UnitTests, tests\/Ordering\.FunctionalTests executed 0 tests/);
+  }
+});
+
+test("runTests: executed tests and a green build are green", () => {
+  const r = withTree(["src/Ordering.API/a.cs"], fakeExec());
+  assert.equal(r.green, true);
+  assert.equal(r.noTests, false);
+  assert.doesNotMatch(r.log, /NO TESTS RAN/);
+});
+
+test("runTests: a failed build is red for that reason, without the zero-tests message", () => {
+  const r = withTree(["src/Ordering.API/a.cs"], fakeExec({ buildOk: false }));
+  assert.equal(r.green, false);
+  assert.equal(r.noTests, false);
+  assert.doesNotMatch(r.log, /NO TESTS RAN/);
 });

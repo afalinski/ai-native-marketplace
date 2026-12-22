@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { main } from "../pipeline.mjs";
 import { planFiles } from "./build.mjs";
+import { runTests } from "./testrun.mjs";
 
 const block = { severity: "blocking", file: "src/A.cs", line: 3, rule: "spec", summary: "still logs the CVV" };
 const review = (verdict, findings = []) => ({ verdict, summary: "s", findings });
@@ -55,7 +56,8 @@ function setup({ implementer, branchExists = false, reviews, testsGreen = () => 
       pushBranch: () => { pushes.push(1); throw new Error("must not push"); },
     },
     tests: {
-      runTests: (_wt, _files, k) => ({ green: testsGreen(), buildOk: true, ran: [], noTests: true, log: "build ok\n" }),
+      runTests: (_wt, _files, k) => ({ green: testsGreen(), buildOk: true, ran: [], noTests: false, log: "build ok\n" }),
+      runBuild: () => ({ ok: true, log: "build ok\n" }),
       dockerAvailable: () => docker(),
     },
     gh: {
@@ -299,4 +301,15 @@ test("build: a timed-out last implementer round still puts its reason into escal
   });
   assert.equal(await run(s, ["build", "7"]), 2);
   assert.match(readFileSync(path.join(s.workDir, "escalation.md"), "utf8"), /round 3\)\n\nkilled after 2700000 ms/);
+});
+
+test("build: a change that runs no tests is a failed round, even when the reviewer approves", async () => {
+  const s = setup({ reviews: [review("APPROVE"), review("APPROVE"), review("APPROVE")] });
+  // The real judge with a fake dotnet: the build passes and no test project exists for the change.
+  s.deps.tests.runTests = (wt, files) => runTests(wt, files, { exec: () => ({ ok: true, out: "", log: "$ dotnet build\n" }) });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.commits.length, 0);
+  assert.match(readFileSync(path.join(s.workDir, "round-1", "tests.txt"), "utf8"), /NO TESTS RAN/);
+  assert.match(readFileSync(path.join(s.workDir, "escalation.md"), "utf8"), /NO TESTS RAN/);
+  assert.match(readFileSync(path.join(s.workDir, "report.md"), "utf8"), /Warning: no tests ran .*round failed/);
 });

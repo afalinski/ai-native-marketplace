@@ -14,6 +14,11 @@ node tools/pipeline/pipeline.mjs build <issue> [--pr] [--fresh]
    - `--pr`: `git push -u origin agent/<n>`, then `gh pr create` with `report.md` as the body. Outward action, never the default.
    - `--fresh`: remove an existing worktree/branch and rerun (`build-rerun`). Without it, an existing `agent/<n>` aborts the run.
 
+## What makes a round green
+
+- `dotnet build eShop.Web.slnf` passes, and the tests of every mapped project pass. A changed file under `src/<P>/` maps to `tests/<P>.UnitTests` and `tests/<P>.FunctionalTests` (a trailing `.API` is dropped); a changed test project is run as well.
+- At least one test was executed. No mapped project, or only skipped tests, is a failed round: `tests.txt` says `NO TESTS RAN` and asks the implementer for a test. So a change that cannot have a .NET test (docs only, `tools/` only) ends in an escalation; make it by hand.
+
 ## Artifacts (`.work/<n>/`, gitignored)
 
 `issue.md`, `spec.md`, `spec.sha256`, `plan.md`, `round-<k>/{diff.patch,tests.txt,review.json,review.md}`, `runs/<role>-<k>.json` (raw `claude -p` output), `diff.patch` (final), `escalation.md` (on escalation), `report.md`, `metrics.json`, `interventions.json`, `wt/`.
