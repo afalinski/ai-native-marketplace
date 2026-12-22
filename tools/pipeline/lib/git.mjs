@@ -81,7 +81,8 @@ export function diffPatch(wt, base) {
   return run(wt, ["diff", base]).stdout;
 }
 
-const isDocs = (f) => f === "CLAUDE.md" || f.startsWith("docs/");
+// The notes: what the docs-writer may edit (.claude/hooks/pipeline-write.mjs, mode "docs").
+export const isDocs = (f) => f === "CLAUDE.md" || f.startsWith("docs/");
 
 export function numstat(wt, base) {
   intentToAdd(wt);

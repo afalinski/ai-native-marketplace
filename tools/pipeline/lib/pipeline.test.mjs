@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { main } from "../pipeline.mjs";
 import { planFiles } from "./build.mjs";
+import { runTests } from "./testrun.mjs";
 
 const block = { severity: "blocking", file: "src/A.cs", line: 3, rule: "spec", summary: "still logs the CVV" };
 const review = (verdict, findings = []) => ({ verdict, summary: "s", findings });
@@ -55,7 +56,8 @@ function setup({ implementer, branchExists = false, reviews, testsGreen = () => 
       pushBranch: () => { pushes.push(1); throw new Error("must not push"); },
     },
     tests: {
-      runTests: (_wt, _files, k) => ({ green: testsGreen(), buildOk: true, ran: [], noTests: true, log: "build ok\n" }),
+      runTests: (_wt, _files, k) => ({ green: testsGreen(), buildOk: true, ran: [], noTests: false, log: "build ok\n" }),
+      runBuild: () => ({ ok: true, log: "build ok\n" }),
       dockerAvailable: () => docker(),
     },
     gh: {
@@ -299,4 +301,112 @@ test("build: a timed-out last implementer round still puts its reason into escal
   });
   assert.equal(await run(s, ["build", "7"]), 2);
   assert.match(readFileSync(path.join(s.workDir, "escalation.md"), "utf8"), /round 3\)\n\nkilled after 2700000 ms/);
+});
+
+test("build: a change that runs no tests is a failed round, even when the reviewer approves", async () => {
+  const s = setup({ reviews: [review("APPROVE"), review("APPROVE"), review("APPROVE")] });
+  // The real judge with a fake dotnet: the build passes and no test project exists for the change.
+  s.deps.tests.runTests = (wt, files) => runTests(wt, files, { exec: () => ({ ok: true, out: "", log: "$ dotnet build\n" }) });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.commits.length, 0);
+  assert.match(readFileSync(path.join(s.workDir, "round-1", "tests.txt"), "utf8"), /NO TESTS RAN/);
+  assert.match(readFileSync(path.join(s.workDir, "escalation.md"), "utf8"), /NO TESTS RAN/);
+  assert.match(readFileSync(path.join(s.workDir, "report.md"), "utf8"), /Warning: no tests ran .*round failed/);
+});
+
+// A worktree with real files: the implementer changes `code`, then the docs-writer writes `docsWrites`.
+function setupDocs(docsWrites, { buildOk = true, docsOk = true } = {}) {
+  const s = setup({ reviews: [review("APPROVE")] });
+  const code = "src/Ordering.API/Apis/OrdersApi.cs";
+  const changed = new Set();
+  const builds = [];
+  const put = (wt, file, text) => {
+    mkdirSync(path.dirname(path.join(wt, file)), { recursive: true });
+    writeFileSync(path.join(wt, file), text);
+    changed.add(file);
+  };
+  const inner = s.deps.claude;
+  s.deps.claude = async (o) => {
+    const r = await inner(o);
+    if (o.role === "implementer") put(o.cwd, code, "implemented");
+    if (o.role === "docs-writer") for (const [f, text] of Object.entries(docsWrites)) put(o.cwd, f, text);
+    return o.role === "docs-writer" && !docsOk ? { ...r, ok: false, subtype: "error_max_turns" } : r;
+  };
+  s.deps.git.changedFiles = () => [...changed];
+  s.deps.tests.runBuild = () => {
+    builds.push(1);
+    return { ok: buildOk, log: buildOk ? "build ok\n" : "error CS1002\n" };
+  };
+  return { ...s, builds, code };
+}
+
+const escalation = (s) => readFileSync(path.join(s.workDir, "escalation.md"), "utf8");
+const metricsOf = (s) => JSON.parse(readFileSync(path.join(s.workDir, "metrics.json"), "utf8"));
+
+test("build: docs-writer changes only notes -> one more build, then the commit", async () => {
+  const s = setupDocs({ "CLAUDE.md": "note", "docs/architecture/overview.md": "note" });
+  assert.equal(await run(s, ["build", "7"]), 0);
+  assert.equal(s.builds.length, 1);
+  assert.equal(s.commits.length, 1);
+  assert.deepEqual([...s.commits[0].files].sort(), ["CLAUDE.md", "docs/architecture/overview.md", s.code]);
+});
+
+test("build: docs-writer changes nothing -> no extra build", async () => {
+  const s = setupDocs({});
+  assert.equal(await run(s, ["build", "7"]), 0);
+  assert.equal(s.builds.length, 0);
+  assert.equal(s.commits.length, 1);
+});
+
+test("build: docs-writer changes code the implementer already changed -> escalation, no commit", async () => {
+  const s = setupDocs({ "src/Ordering.API/Apis/OrdersApi.cs": "edited after the last test run" });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.commits.length, 0);
+  assert.equal(s.builds.length, 0);
+  assert.match(escalation(s), /Reason: docs-writer changed files outside docs\/ and CLAUDE\.md: src\/Ordering\.API\/Apis\/OrdersApi\.cs/);
+  assert.equal(metricsOf(s).outcome, "escalated");
+  assert.ok(metricsOf(s).interventions.some((i) => i.kind === "escalation"));
+});
+
+test("build: a failed docs-writer run that added a file outside the notes still escalates", async () => {
+  const s = setupDocs({ "tools/x.mjs": "x" }, { docsOk: false });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.commits.length, 0);
+  assert.match(escalation(s), /tools\/x\.mjs/);
+});
+
+test("build: the build after docs-writer fails -> escalation, no commit", async () => {
+  const s = setupDocs({ "CLAUDE.md": "note" }, { buildOk: false });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.commits.length, 0);
+  assert.match(escalation(s), /Reason: build failed after docs-writer/);
+  assert.match(escalation(s), /error CS1002/);
+});
+
+test("build: a change with nothing .NET-testable escalates after round 1, without a review", async () => {
+  const s = setup({ reviews: [] });
+  s.deps.git.changedFiles = () => ["docs/x.md", "README.md"];
+  s.deps.tests.runTests = (wt, files) => runTests(wt, files, { exec: () => ({ ok: true, out: "", log: "$ dotnet build\n" }) });
+  assert.equal(await run(s, ["build", "7"]), 2);
+  assert.equal(s.calls.filter((c) => c.role === "implementer").length, 1);
+  assert.equal(s.calls.filter((c) => c.role === "reviewer").length, 0);
+  assert.equal(s.commits.length, 0);
+  assert.match(escalation(s), /Reason: nothing in this change is \.NET-testable; make it by hand/);
+  assert.equal(metricsOf(s).rounds, 1);
+  assert.deepEqual(metricsOf(s).reviewerConsistency, []);
+});
+
+test("build: the fix-round prompt says what to do about NO TESTS RAN", async () => {
+  const s = setup({ reviews: [review("CHANGES_REQUESTED", [block]), review("APPROVE")] });
+  assert.equal(await run(s, ["build", "7"]), 0);
+  const impl = s.calls.filter((c) => c.role === "implementer");
+  assert.match(impl[1].prompt, /If tests\.txt says NO TESTS RAN, add the missing test for the change\./);
+});
+
+test("build: a plan that names only tests/ still needs Docker for functional tests", async () => {
+  const s = setup({ reviews: [], functional: true, docker: () => false, planText: "Add a test in tests/Ordering.FunctionalTests/OrderingApiTests.cs" });
+  const msgs = [];
+  assert.equal(await main({ argv: ["build", "7"], repo: s.repo, deps: s.deps, log: (m) => msgs.push(m) }), 1);
+  assert.match(msgs.join("\n"), /Docker is not running/);
+  assert.equal(s.calls.filter((c) => c.role === "implementer").length, 0);
 });
