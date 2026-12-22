@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using eShop.Mcp.Ordering;
 using eShop.Mcp.Tools;
+using eShop.Tests.Shared;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -60,7 +61,7 @@ public sealed class CancelOrderTests : IAsyncLifetime
         var call = Assert.Single(_ordering.Calls);
         Assert.Equal(AwaitingValidationOrder, call.OrderId);
         Assert.NotEqual(Guid.Empty, call.RequestId);
-        Assert.Equal("Cancel order #9002 of Jane Fox: 3 items, $249.97, status AwaitingValidation? Reason: \"customer asked\"", asked!.Message);
+        Assert.Equal(CancelQuestions.First, asked!.Message);
         Assert.Contains("confirm", asked.RequestedSchema!.Properties.Keys);
     }
 
@@ -303,11 +304,31 @@ public sealed class CancelOrderTests : IAsyncLifetime
             return Answer("accept", true);
         });
 
-        var (text, _) = await CancelAsync(client, AwaitingValidationOrder);
+        var (text, isError) = await CancelAsync(client, AwaitingValidationOrder);
 
         Assert.Equal(2, questions.Count);
-        Assert.StartsWith("The order status changed from AwaitingValidation to StockConfirmed, so your answer was not applied. Cancel order #9002", questions[1]);
-        Assert.Contains("status StockConfirmed?", questions[1]);
+        Assert.Equal(CancelQuestions.AfterStatusChange, questions[1]);
+        // The first answer was yes, so "did not confirm" would be false.
+        Assert.True(isError);
+        Assert.Equal("Not cancelled: the order status changed from AwaitingValidation to StockConfirmed while you were deciding; ask the user again.", text);
+        Assert.Empty(_ordering.Calls);
+    }
+
+    [Fact]
+    public async Task A_no_is_not_asked_again_when_the_status_changed()
+    {
+        var asked = 0;
+        var client = await CreateClientAsync(_ =>
+        {
+            asked++;
+            _fixture.RunAdminSqlAsync("UPDATE ordering.orders SET \"OrderStatus\" = 'StockConfirmed' WHERE \"Id\" = 9002").GetAwaiter().GetResult();
+            return Answer("decline");
+        });
+
+        var (text, isError) = await CancelAsync(client, AwaitingValidationOrder);
+
+        Assert.False(isError, text);
+        Assert.Equal(1, asked);
         Assert.Equal("Not cancelled: the user did not confirm.", text);
         Assert.Empty(_ordering.Calls);
     }

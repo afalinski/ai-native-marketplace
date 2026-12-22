@@ -25,6 +25,8 @@ public sealed class PolicyFunction(
 {
     private const string TruncatedMarker = "…[truncated]";
 
+    internal static readonly JsonSerializerOptions CompactJson = new(AIJsonUtilities.DefaultOptions) { WriteIndented = false };
+
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
     {
         var record = arguments.Context?.TryGetValue(typeof(CallRecord), out var value) == true ? value as CallRecord : null;
@@ -84,6 +86,10 @@ public sealed class PolicyFunction(
                 null => string.Empty,
                 string s => s,
                 JsonElement { ValueKind: JsonValueKind.String } e => e.GetString() ?? string.Empty,
+                // An MCP result with structuredContent has the same value in a text block too: the model gets it once.
+                JsonElement { ValueKind: JsonValueKind.Object } e when ok && e.TryGetProperty("structuredContent", out var structured)
+                    && structured.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+                    => JsonSerializer.Serialize(structured, CompactJson),
                 _ => JsonSerializer.Serialize(result, AIJsonUtilities.DefaultOptions),
             });
         }

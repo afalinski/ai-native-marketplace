@@ -75,7 +75,7 @@ public sealed class DestructivePreviews(
         }
 
         // Refused, not cut: half a record on a card would mislead.
-        return facts.GetRawText().Length > maxDataChars
+        return JsonSerializer.Serialize(facts, PolicyFunction.CompactJson).Length > maxDataChars
             ? Failure(preview.Tool, "The answer is too large to show.")
             : new ApprovalPreview(preview.Tool, true, facts, null);
     }

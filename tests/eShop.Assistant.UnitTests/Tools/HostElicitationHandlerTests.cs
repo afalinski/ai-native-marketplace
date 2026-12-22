@@ -7,6 +7,7 @@ using eShop.Assistant.Approvals;
 using eShop.Assistant.Chat;
 using eShop.Assistant.Policy;
 using eShop.Assistant.Tools;
+using eShop.Tests.Shared;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -98,26 +99,18 @@ public class HostElicitationHandlerTests
         Assert.AreEqual("accept", (await HandleDuringCallAsync()).Action);
     }
 
-    // The shape of the question of eShop.Mcp (CancelOrderTool.BuildMessage).
+    // The exact questions of eShop.Mcp; its own tests assert that it sends these.
     [TestMethod]
-    public async Task ServerQuestionForTheSameOrder_Accepts()
+    [DataRow(CancelQuestions.First)]
+    [DataRow(CancelQuestions.AfterStatusChange)]
+    public async Task QuestionOfTheServer_ForTheApprovedOrder_Accepts(string message)
     {
-        Approve();
+        Approve(CancelQuestions.OrderId, CancelQuestions.Reason);
+        CurrentToolCall.Value = new("sub-1", "conv-1", "cancel_order", CancelQuestions.OrderId, CancelQuestions.Reason, "call-1", _sink);
 
-        var request = Request(message: "Cancel order #7 of Jane Fox: 2 items, $42.50, status Submitted? Reason: \"late\"");
+        var result = await _handler.HandleAsync(Request(message: message), TestContext.CancellationToken);
 
-        Assert.AreEqual("accept", (await HandleDuringCallAsync(request)).Action);
-    }
-
-    [TestMethod]
-    public async Task QuestionAfterAStatusChangePrefix_Accepts()
-    {
-        Approve(orderId: 7);
-
-        var request = Request(message:
-            "The order status changed from Submitted to StockConfirmed while you were deciding. Cancel order #7 of Jane Fox: 2 items?");
-
-        Assert.AreEqual("accept", (await HandleDuringCallAsync(request)).Action);
+        Assert.AreEqual("accept", result.Action);
     }
 
     // CurrentToolCall is an AsyncLocal: what is set here does not leak out of this async method.

@@ -41,9 +41,10 @@ if (string.IsNullOrWhiteSpace(identityUrl))
 // The canonical URL of this server (RFC 8707). Tokens must be issued for it, and the resource metadata names it,
 // so both come from this one value. Fail closed: without it no audience could be checked.
 var resourceUrl = builder.Configuration["Mcp:ResourceUrl"];
-if (string.IsNullOrWhiteSpace(resourceUrl))
+if (!Uri.TryCreate(resourceUrl, UriKind.Absolute, out var resourceUri)
+    || (resourceUri.Scheme != Uri.UriSchemeHttp && resourceUri.Scheme != Uri.UriSchemeHttps))
 {
-    throw new InvalidOperationException("Mcp:ResourceUrl is not configured. eShop.Mcp does not run without its canonical URL.");
+    throw new InvalidOperationException("Mcp:ResourceUrl is missing or is not an absolute http or https URL. eShop.Mcp does not run without its canonical URL.");
 }
 
 builder.Services

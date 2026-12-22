@@ -22,13 +22,27 @@ function parse(text: string): unknown {
   }
 }
 
+function callShape(value: unknown): value is { content: unknown } {
+  return typeof value === 'object' && value !== null && 'content' in value
+}
+
 /** The content blocks of a serialized MCP `CallToolResult`, `{"content":[…],"isError":true}`. */
 function callToolContent(value: unknown): unknown[] | undefined {
-  if (typeof value !== 'object' || value === null || !('content' in value)) return undefined
+  if (!callShape(value)) return undefined
 
   const { content } = value
   const shaped = Object.keys(value).length === 1 || ('isError' in value && typeof value.isError === 'boolean')
   return shaped && Array.isArray(content) ? content : undefined
+}
+
+/** The `structuredContent` of a successful `CallToolResult`: the value that its text blocks repeat. */
+function structuredContent(value: unknown): object | undefined {
+  if (!callShape(value) || !('structuredContent' in value) || ('isError' in value && value.isError === true)) {
+    return undefined
+  }
+
+  const structured = value.structuredContent
+  return typeof structured === 'object' && structured !== null ? structured : undefined
 }
 
 /** The text of the envelope's blocks, or undefined when the value is not a text-only envelope. */
@@ -69,6 +83,11 @@ function readable(text: string): { shown: string; plain: boolean; raw?: string }
   }
 
   let value = parse(text)
+  const structured = structuredContent(value)
+  if (structured !== undefined) {
+    return { shown: JSON.stringify(structured, null, 2), plain: false, raw: text }
+  }
+
   const inner = envelopeText(value)
   if (inner !== undefined) value = parse(inner)
 

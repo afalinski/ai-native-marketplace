@@ -91,9 +91,22 @@ public sealed class McpAuthTests : IAsyncLifetime
     [Theory]
     [InlineData("")]
     [InlineData("  ")]
+    [InlineData("eshop-mcp")]
+    [InlineData("/mcp")]
+    [InlineData("ftp://localhost/mcp")]
     public void WithoutResourceUrl_DoesNotStart(string resourceUrl)
     {
         using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("Mcp:ResourceUrl", resourceUrl));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => factory.Services);
+
+        Assert.Contains("Mcp:ResourceUrl", ex.Message);
+    }
+
+    [Fact]
+    public async Task MissingResourceUrlKey_DoesNotStart()
+    {
+        await using var factory = new McpServerFactory(_fixture.ReadOnlyCatalogCs, _fixture.ReadOnlyOrderingCs, resourceUrlConfigured: false);
 
         var ex = Assert.Throws<InvalidOperationException>(() => factory.Services);
 

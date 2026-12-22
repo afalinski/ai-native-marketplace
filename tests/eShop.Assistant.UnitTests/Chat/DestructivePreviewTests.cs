@@ -281,6 +281,21 @@ public class DestructivePreviewTests
         Assert.IsLessThan(1000, card.Preview.Note!.Length);
     }
 
+    // McpClientTool hands over the server's answer indented. The limit is about the data, not about that whitespace.
+    [TestMethod]
+    public async Task PreviewSize_IsMeasuredWithoutIndentation()
+    {
+        var order = Order7 with { Lines = [.. Enumerable.Repeat(new Line("Trail Map", 2), 150)] };
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true };
+        var indented = JsonSerializer.SerializeToElement(new { structuredContent = order }, options);
+        var answer = JsonDocument.Parse(JsonSerializer.Serialize(indented, options)).RootElement.Clone();
+        Assert.IsGreaterThan(Opts.ToolResultMaxChars, answer.GetProperty("structuredContent").GetRawText().Length);
+
+        var card = await CardAsync(Opts, GetOrder(_ => answer));
+
+        Assert.IsTrue(card.Preview!.Ok, card.Preview.Note);
+    }
+
     private DestructivePreviews Previews(AIFunction read, TimeProvider time, int maxChars)
     {
         var policy = new ToolPolicy(Options.Create(Opts));
@@ -300,16 +315,18 @@ public class DestructivePreviewTests
 
     // McpClientTool wraps the server's answer. The card must get the order itself, and a server error as a failure.
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public async Task McpTool_PreviewReadsTheServerAnswer(bool found)
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
+    [DataRow(false, true)]
+    public async Task McpTool_PreviewReadsTheServerAnswer(bool found, bool structured)
     {
         var ct = TestContext.CancellationToken;
         var toServer = new Pipe();
         var toClient = new Pipe();
         var serverTool = McpServerTool.Create(
             (int order_id) => found ? Order7 : throw new McpException($"Order {order_id} not found."),
-            new McpServerToolCreateOptions { Name = "get_order" });
+            new McpServerToolCreateOptions { Name = "get_order", UseStructuredContent = structured });
         await using var server = McpServer.Create(
             new StreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream()),
             new McpServerOptions { ToolCollection = [serverTool] });

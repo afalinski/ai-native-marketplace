@@ -121,6 +121,21 @@ public class ConfigTests
         CollectionAssert.Contains(api.UserClaims.ToList(), "role");
     }
 
+    // A mistyped URL stops the start; it must not become the name of a resource.
+    [TestMethod]
+    [DataRow("eshop-mcp")]
+    [DataRow("/mcp")]
+    [DataRow("localhost:5230/mcp")]
+    [DataRow("ftp://localhost/mcp")]
+    public void McpResource_UrlThatIsNotAbsoluteHttp_Throws(string url)
+    {
+        var configuration = Build(("McpResourceUrl", url));
+
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() => Config.GetApis(configuration).ToList());
+
+        Assert.Contains("McpResourceUrl", ex.Message);
+    }
+
     // A resource with a logical name would give tokens that are not bound to the server, so there is none.
     [TestMethod]
     [DataRow(null)]

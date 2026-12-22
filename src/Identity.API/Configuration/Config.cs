@@ -19,7 +19,17 @@
         public static string GetMcpResourceUrl(IConfiguration configuration)
         {
             var url = configuration["McpResourceUrl"];
-            return string.IsNullOrWhiteSpace(url) ? null : url;
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return null;
+            }
+
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new InvalidOperationException("McpResourceUrl is not an absolute http or https URL.");
+            }
+
+            return url;
         }
 
         // ApiResources define the apis in your system

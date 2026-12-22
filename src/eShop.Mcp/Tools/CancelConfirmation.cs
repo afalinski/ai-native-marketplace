@@ -33,16 +33,18 @@ public sealed class CancelConfirmation
         _protector = provider.CreateProtector("eShop.Mcp.CancelOrder.v2").ToTimeLimitedDataProtector();
     }
 
-    public string Protect(int orderId, string reason, string statusAtAsk, CancelCaller caller)
+    // reaskedFrom is set when this is a second question, asked because the status changed from that one.
+    public string Protect(int orderId, string reason, string statusAtAsk, CancelCaller caller, string? reaskedFrom = null)
     {
-        var payload = new Payload(Guid.NewGuid(), orderId, reason, statusAtAsk, caller.Sub, caller.ClientId);
+        var payload = new Payload(Guid.NewGuid(), orderId, reason, statusAtAsk, caller.Sub, caller.ClientId,
+            Reasked: reaskedFrom is not null, ReaskedFrom: reaskedFrom);
         return _protector.Protect(JsonSerializer.Serialize(payload), Lifetime);
     }
 
     // True only the first time, and only when the state was made for this order, reason and caller.
-    public bool TryRedeem(string? state, int orderId, string reason, CancelCaller caller, out string statusAtAsk)
+    public bool TryRedeem(string? state, int orderId, string reason, CancelCaller caller, out AskedQuestion asked)
     {
-        statusAtAsk = string.Empty;
+        asked = default;
         if (string.IsNullOrEmpty(state))
         {
             return false;
@@ -80,9 +82,13 @@ public sealed class CancelConfirmation
             return false;
         }
 
-        statusAtAsk = payload.StatusAtAsk;
+        asked = new AskedQuestion(payload.StatusAtAsk, payload.Reasked ? payload.ReaskedFrom : null);
         return true;
     }
 
-    private sealed record Payload(Guid Id, int OrderId, string Reason, string StatusAtAsk, string Sub, string ClientId);
+    private sealed record Payload(Guid Id, int OrderId, string Reason, string StatusAtAsk, string Sub, string ClientId,
+        bool Reasked, string? ReaskedFrom);
 }
+
+// What the redeemed state says about the question: the status it showed and, for a second question, the status before.
+public readonly record struct AskedQuestion(string Status, string? ReaskedFrom);
