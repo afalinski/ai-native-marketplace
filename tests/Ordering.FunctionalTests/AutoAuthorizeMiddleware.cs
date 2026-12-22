@@ -13,15 +13,28 @@ class AutoAuthorizeMiddleware
 
     public async Task Invoke(HttpContext httpContext)
     {
+        // A request with a bearer token goes through the real JwtBearer handler of the API.
+        if (httpContext.Request.Headers.ContainsKey("Authorization"))
+        {
+            await _next.Invoke(httpContext);
+            return;
+        }
+
+        var sub = httpContext.Request.Headers.TryGetValue("x-test-sub", out var testSub) ? testSub.ToString() : IDENTITY_ID;
         var identity = new ClaimsIdentity("cookies");
 
-        identity.AddClaim(new Claim("sub", IDENTITY_ID));
+        identity.AddClaim(new Claim("sub", sub));
         identity.AddClaim(new Claim("unique_name", IDENTITY_ID));
         identity.AddClaim(new Claim(ClaimTypes.Name, IDENTITY_ID));
         // A token issued for Ordering, unless the test asks for another audience.
         identity.AddClaim(new Claim("aud", httpContext.Request.Headers.TryGetValue("x-test-audience", out var audience)
             ? audience.ToString()
             : "orders"));
+
+        if (httpContext.Request.Headers.TryGetValue("x-test-role", out var role))
+        {
+            identity.AddClaim(new Claim("role", role.ToString()));
+        }
 
         if (httpContext.Request.Headers.TryGetValue("x-test-delegated", out var delegated))
         {

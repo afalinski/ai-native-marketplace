@@ -1,5 +1,6 @@
 ﻿using eShop.Ordering.API.Extensions;
 using FluentValidation;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 internal static class Extensions
 {
@@ -9,6 +10,14 @@ internal static class Extensions
         
         // Add the authentication services to DI
         builder.AddDefaultAuthentication();
+
+        // The shared setup turns audience validation off. Ordering turns it back on for every route: a token that
+        // Identity.API issued for the assistant or the MCP server is not a token for Ordering.
+        services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+        {
+            options.TokenValidationParameters.ValidateAudience = true;
+            options.TokenValidationParameters.ValidAudience = CancelOrderPolicy.OrdersAudience;
+        });
         services.AddAuthorization(options => options.AddPolicy(CancelOrderPolicy.Name, CancelOrderPolicy.Configure));
 
         // Pooling is disabled because of the following error:

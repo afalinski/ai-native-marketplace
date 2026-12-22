@@ -1,6 +1,7 @@
 ﻿namespace eShop.Ordering.UnitTests.Application;
 
 using System.Globalization;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using eShop.Ordering.API.Application.Queries;
 using Order = eShop.Ordering.API.Application.Queries.Order;
@@ -31,7 +32,7 @@ public class OrdersWebApiTest
 
         // Act
         var orderServices = new OrderServices(_mediatorMock, _orderQueriesMock, _identityServiceMock, _loggerMock);
-        var result = await OrdersApi.CancelOrderAsync(Guid.NewGuid(), new CancelOrderCommand(1), orderServices);
+        var result = await OrdersApi.CancelOrderAsync(Guid.NewGuid(), new CancelOrderCommand(1), Owner(), orderServices);
 
         // Assert
         Assert.IsInstanceOfType<Ok>(result.Result);
@@ -46,7 +47,7 @@ public class OrdersWebApiTest
 
         // Act
         var orderServices = new OrderServices(_mediatorMock, _orderQueriesMock, _identityServiceMock, _loggerMock);
-        var result = await OrdersApi.CancelOrderAsync(Guid.Empty, new CancelOrderCommand(1), orderServices);
+        var result = await OrdersApi.CancelOrderAsync(Guid.Empty, new CancelOrderCommand(1), Owner(), orderServices);
 
         // Assert
         Assert.IsInstanceOfType<BadRequest<string>>(result.Result);
@@ -162,7 +163,7 @@ public class OrdersWebApiTest
             .Returns(Task.FromResult(false));
         var services = new OrderServices(_mediatorMock, _orderQueriesMock, _identityServiceMock, _loggerMock);
 
-        var result = await OrdersApi.CancelOrderAsync(Guid.NewGuid(), new CancelOrderCommand(1), services);
+        var result = await OrdersApi.CancelOrderAsync(Guid.NewGuid(), new CancelOrderCommand(1), Owner(), services);
 
         var problem = Assert.IsInstanceOfType<ProblemHttpResult>(result.Result);
         Assert.AreEqual(500, problem.StatusCode);
@@ -179,6 +180,43 @@ public class OrdersWebApiTest
 
         var problem = Assert.IsInstanceOfType<ProblemHttpResult>(result.Result);
         Assert.AreEqual(500, problem.StatusCode);
+    }
+
+    // The queries mock reports "another user's order" only when the test says so.
+    private static ClaimsPrincipal Owner() => User(new Claim("sub", "owner"));
+
+    private static ClaimsPrincipal User(params Claim[] claims) => new(new ClaimsIdentity(claims, "test"));
+
+    private async Task<Results<Ok, BadRequest<string>, ProblemHttpResult>> CancelAsOtherThanOwner(params Claim[] claims)
+    {
+        _identityServiceMock.GetUserIdentity().Returns("other");
+        _orderQueriesMock.IsOrderOfAnotherUserAsync(1, "other").Returns(Task.FromResult(true));
+        _mediatorMock.Send(Arg.Any<IdentifiedCommand<CancelOrderCommand, bool>>(), default)
+            .Returns(Task.FromResult(true));
+        var services = new OrderServices(_mediatorMock, _orderQueriesMock, _identityServiceMock, _loggerMock);
+
+        return await OrdersApi.CancelOrderAsync(Guid.NewGuid(), new CancelOrderCommand(1), User(claims), services);
+    }
+
+    [TestMethod]
+    public async Task Cancel_order_of_another_user_is_forbidden_and_sends_no_command()
+    {
+        var result = await CancelAsOtherThanOwner(new Claim("sub", "other"));
+
+        var problem = Assert.IsInstanceOfType<ProblemHttpResult>(result.Result);
+        Assert.AreEqual(403, problem.StatusCode);
+        Assert.AreEqual(0, _mediatorMock.ReceivedCalls().Count());
+    }
+
+    // Both claim types: the token handler may map "role" to ClaimTypes.Role.
+    [TestMethod]
+    [DataRow("role")]
+    [DataRow(ClaimTypes.Role)]
+    public async Task Cancel_order_of_another_user_by_support_succeeds(string roleClaimType)
+    {
+        var result = await CancelAsOtherThanOwner(new Claim("sub", "other"), new Claim(roleClaimType, "support"));
+
+        Assert.IsInstanceOfType<Ok>(result.Result);
     }
 
     private const string TestUserId = "user-for-log-test";
