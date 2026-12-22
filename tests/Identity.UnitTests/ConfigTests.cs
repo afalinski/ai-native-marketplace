@@ -1,3 +1,4 @@
+using Duende.IdentityServer.Models;
 using eShop.Identity.API.Configuration;
 using Microsoft.Extensions.Configuration;
 
@@ -68,6 +69,45 @@ public class ConfigTests
         CollectionAssert.AreEquivalent(new[] { ExchangeGrant }, client.AllowedGrantTypes.ToList());
         CollectionAssert.AreEquivalent(new[] { "orders" }, client.AllowedScopes.ToList());
         Assert.AreEqual(300, client.AccessTokenLifetime);
+    }
+
+    [TestMethod]
+    public void ClaudeCodeClient_IsPublicPkceWithExactRedirect()
+    {
+        var client = Config.GetClients(Build(("ClaudeCodeClient", "true"))).Single(c => c.ClientId == "claude-code");
+
+        Assert.IsFalse(client.RequireClientSecret);
+        Assert.IsEmpty(client.ClientSecrets);
+        Assert.IsTrue(client.RequirePkce);
+        Assert.IsFalse(client.AllowPlainTextPkce);
+        Assert.IsFalse(client.RequireConsent);
+        CollectionAssert.AreEquivalent(new[] { "authorization_code" }, client.AllowedGrantTypes.ToList());
+        CollectionAssert.AreEquivalent(new[] { "http://localhost:8765/callback" }, client.RedirectUris.ToList());
+        CollectionAssert.AreEquivalent(new[] { "openid", "profile", "eshop-mcp" }, client.AllowedScopes.ToList());
+        Assert.IsTrue(client.AllowOfflineAccess);
+        Assert.AreEqual(TokenUsage.OneTimeOnly, client.RefreshTokenUsage);
+        Assert.AreEqual(600, client.AccessTokenLifetime);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("false")]
+    public void ClaudeCodeClient_WithoutFlag_NotRegistered(string flag)
+    {
+        var configuration = flag is null ? Full() : Build(("ClaudeCodeClient", flag));
+
+        CollectionAssert.DoesNotContain(Config.GetClients(configuration).Select(c => c.ClientId).ToList(), "claude-code");
+    }
+
+    // The access token takes "aud" and the user claims from the API resources of the granted scope.
+    [TestMethod]
+    public void McpScope_GivesMcpAudienceAndRoleClaim()
+    {
+        var api = Config.GetApis().Single(a => a.Scopes.Contains("eshop-mcp"));
+
+        Assert.AreEqual("eshop-mcp", api.Name);
+        CollectionAssert.Contains(api.UserClaims.ToList(), "role");
     }
 
     [TestMethod]

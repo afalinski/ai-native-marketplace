@@ -55,6 +55,7 @@ var mcp = builder.AddDotnetProject("eshop-mcp", "../eShop.Mcp")
     .WaitFor(orderingApi);
 
 builder.AddAssistant(identityApi, identityEndpoint, mcp);
+builder.AddClaudeCodeClient(identityApi, mcp);
 
 // Set McpEval=true to start only what the eShop.Mcp evaluation needs.
 if (bool.TryParse(builder.Configuration["McpEval"], out var mcpEval) && mcpEval)

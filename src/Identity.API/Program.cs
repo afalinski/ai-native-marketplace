@@ -53,6 +53,12 @@ app.UseStaticFiles();
 // This cookie policy fixes login issues with Chrome 80+ using HTTP
 app.UseCookiePolicy(new CookiePolicyOptions { MinimumSameSitePolicy = SameSiteMode.Lax });
 app.UseRouting();
+// Both settings come from the AppHost in run mode only. This must run before IdentityServer reads the request.
+var mcpResourceUrl = app.Configuration["McpResourceUrl"];
+if (app.Configuration.GetValue<bool>("ClaudeCodeClient") && !string.IsNullOrEmpty(mcpResourceUrl))
+{
+    app.UseMiddleware<McpResourceIndicatorMiddleware>(mcpResourceUrl);
+}
 app.UseIdentityServer();
 app.UseAuthorization();
 
