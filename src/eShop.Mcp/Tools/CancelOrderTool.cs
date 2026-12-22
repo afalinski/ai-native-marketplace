@@ -38,7 +38,7 @@ public sealed class CancelOrderTool
     // Outcomes: success and "the user said no" are normal text; every case where the order is still not cancelled
     // because something is wrong or missing (not cancellable, no way to ask, Ordering failure) is isError=true.
     [Authorize(Roles = McpRoles.Support)]
-    [McpServerTool(Name = "cancel_order", Destructive = true, ReadOnly = false)]
+    [McpServerTool(Name = "cancel_order", Title = "Cancel order", Destructive = true, ReadOnly = false, Idempotent = false, OpenWorld = false)]
     [Description("Cancel an order. Always asks the human to confirm first. Orders that are Paid, Shipped or already Cancelled cannot be cancelled.")]
     public async Task<CallToolResult> CancelOrderAsync(
         McpServer server,

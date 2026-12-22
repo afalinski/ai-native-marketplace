@@ -1,6 +1,7 @@
 using eShop.Mcp;
 using eShop.Mcp.Data;
 using eShop.Mcp.Ordering;
+using eShop.Mcp.Resources;
 using eShop.Mcp.Tools;
 using eShop.ServiceDefaults;
 
@@ -78,7 +79,8 @@ builder.Services
     .AddAuthorizationFilters()
     .WithToolsFromAssembly()
     .WithResourcesFromAssembly()
-    .WithPromptsFromAssembly();
+    .WithPromptsFromAssembly()
+    .WithCompleteHandler(EShopResources.CompleteAsync);
 
 var app = builder.Build();
 

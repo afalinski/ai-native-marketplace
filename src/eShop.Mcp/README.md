@@ -105,6 +105,8 @@ claude
 
 ## Tools, resources and prompts
 
+Every tool has a title and is marked closed-world (`OpenWorld = false`). The read tools are also idempotent and return `structuredContent` with an output schema, next to the same JSON as text. The `name` argument of the architecture template can be completed.
+
 | Kind | Name | Hints | What it does |
 | ------ | ------ | ------- | -------------- |
 | Tool | `search_catalog` | ReadOnly | Search products by text, brand, type, max price, stock. Descriptions come back as `untrusted_text`. |
