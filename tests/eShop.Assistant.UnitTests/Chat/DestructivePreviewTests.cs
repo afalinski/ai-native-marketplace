@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System.IO.Pipelines;
 using System.Linq;
 using System.Text.Json;

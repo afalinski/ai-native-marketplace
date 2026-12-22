@@ -1,4 +1,4 @@
-using Anthropic;
+﻿using Anthropic;
 using Microsoft.Extensions.AI;
 
 namespace eShop.Assistant.Llm;

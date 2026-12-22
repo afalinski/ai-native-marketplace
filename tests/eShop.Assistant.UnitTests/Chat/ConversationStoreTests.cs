@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System.Linq;
 using eShop.Assistant;
 using eShop.Assistant.Chat;
