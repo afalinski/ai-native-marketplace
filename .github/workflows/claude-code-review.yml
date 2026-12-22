@@ -13,6 +13,7 @@
 # There is no pull_request trigger: every run fails on upstream issue anthropics/claude-code-action#1614,
 # and a red check on every PR misleads readers. To try it: Actions > Claude Code Review > Run workflow,
 # or `gh workflow run claude-code-review.yml -f pr_number=<n>`.
+# Do not run on fork PRs: the job checks out the PR's merge ref and has the subscription token.
 name: Claude Code Review
 
 on:
@@ -40,6 +41,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # A manual run has no PR context, so name the PR's merge ref (same-repo PRs only).
+          ref: refs/pull/${{ inputs.pr_number }}/merge
           fetch-depth: 1
 
       - uses: anthropics/claude-code-action@v1

@@ -1,6 +1,6 @@
 # AI-native marketplace
 
-This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how an AI team works on a repository it has not seen before. The shop application itself is upstream and is not part of this work: its project names stay eShop, and its original README is kept at the end. Added on top: agent-team discovery, project instructions and guardrails, a custom MCP server, an issue-to-PR agent pipeline and, in progress, a chat assistant that uses the MCP tools for a signed-in user. AI agents (Claude Code) wrote code here by following [specs and plans](docs/superpowers/) kept in the repository. The full diff: [everything added on top of dotnet/eShop](https://github.com/afalinski/ai-native-marketplace/compare/main...ai-workflow).
+This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how an AI team works on a repository it has not seen before. The shop application itself is upstream and is not part of this work: its project names stay eShop, and its original README is kept at the end. Added on top: agent-team discovery, project instructions and guardrails, a custom MCP server, an issue-to-PR agent pipeline and, in progress, a chat assistant that uses the MCP tools for a signed-in user. Most of the code was written by AI agents (Claude Code) from [specs and plans](docs/superpowers/) kept in this repository. I set the goals and constraints, made the design decisions ([ADRs](docs/adr/)), approved specs, reviewed and merged every change, and ran the experiments. The full diff: [everything added on top of dotnet/eShop](https://github.com/afalinski/ai-native-marketplace/compare/main...ai-workflow).
 
 ## For reviewers
 
@@ -31,11 +31,11 @@ This is a fork of [dotnet/eShop](https://github.com/dotnet/eShop). It shows how 
 
 Everything else is upstream eShop.
 
-### Run it in 5 minutes
+### Run it
 
 This starts the MCP server and the services it needs. No Claude API key is needed. The first start takes longer, because it pulls container images and builds.
 
-You need the .NET 10 SDK, a running Docker and PowerShell 7. Node.js 22.12 or later is needed only for the assistant UI, which the same command also starts.
+You need a .NET 10 SDK that satisfies [global.json](global.json), a running Docker and PowerShell 7. The Aspire CLI is optional: without it, `dotnet run` restores the matching `aspire.cli` package from NuGet and runs through it. Node.js 22.12 or later is needed only for the assistant UI, which the same command also starts.
 
 1. Start the AppHost and leave it running:
 
@@ -127,7 +127,7 @@ All costs are client-side estimates from `claude -p`, not bills. Sources: [docs/
 - The "Why" section of [ADR-007](docs/adr/0007-custom-mcp-server.md) and of [ADR-008](docs/adr/0008-agent-pipeline.md) is for the owner to write. ADR-007 is still a draft.
 - The MCP comparison (E10) is a pilot with one run per question.
 - Issue #4 (`POST /api/orders` returns 200 when the create fails) is still open: the live run escalated, and the fix was not merged.
-- Stage 3b added token checks to the MCP server. No OAuth client is registered for Claude Code, so the `eshop` entry in `.mcp.json` does not give it access. The "Connect Claude Code" text in [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md), the [demo script](docs/demo/mcp-cancel-order.md) and the E10 runner configuration date from before that change.
+- Stage 3b added token checks to the MCP server, and Claude Code cannot sign in yet. So the `eshop` entry in `.mcp.json`, the [demo script](docs/demo/mcp-cancel-order.md) and the E10 runner configuration do not give access today. [src/eShop.Mcp/README.md](src/eShop.Mcp/README.md) still describes the server before this change: it says there is no OAuth for MCP clients, which contradicts the 401. This is being fixed in a separate change, in progress: Claude Code will sign in through OAuth with a pre-registered public client.
 - `tests/eShop.Mcp.FunctionalTests` is in `eShop.slnx` but not in `eShop.Web.slnf`, so the "all tests" command and the upstream CI workflow skip it.
 
 ### Upstream artifacts that look like mistakes
@@ -136,6 +136,7 @@ These are for local development only.
 
 - [src/Identity.API/tempkey.jwk](src/Identity.API/tempkey.jwk) is upstream's developer signing key, committed in upstream's first commit.
 - Upstream seeds the development users `alice` and `bob` with the password `Pass123$`. The `support` user added for the assistant is seeded the same way.
+- Upstream hard-codes the client secret `"secret"` in [Config.cs](src/Identity.API/Configuration/Config.cs) for its own web clients.
 - Upstream sets `RequireHttpsMetadata = false` in its shared authentication defaults and web clients and can run over HTTP. The new MCP server and assistant follow the same setting and listen on plain HTTP.
 
 ## The original eShop

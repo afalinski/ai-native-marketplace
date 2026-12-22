@@ -89,7 +89,7 @@ Low, medium or high. Say which files or pages you actually read and what you cou
 Run a coding agent in the cloned folder.
 
 ```text
-You are a security reviewer. The repository in the current folder is a candidate's work sample. Review authentication and token handling, defences against prompt injection, secrets, and MCP authorization against the current MCP authorization specification. Rank your findings by severity and give the file and line for each. Separate what the candidate wrote from what comes from an upstream project. Do not change any files.
+You are a security reviewer. The repository in the current folder is a candidate's work sample. The candidate applied for a role requiring MCP and agentic-AI engineering experience. Review authentication and token handling, defences against prompt injection, secrets, and MCP authorization against the current MCP authorization specification. Rank your findings by severity and give the file and line for each. Separate what the candidate wrote from what comes from an upstream project. Do not change any files.
 
 Answer in exactly this shape, with these headings:
 
@@ -128,7 +128,7 @@ Low, medium or high. Say which files or pages you actually read and what you cou
 Run a coding agent in the cloned folder.
 
 ```text
-You are a specialist in the Model Context Protocol. The repository in the current folder is a candidate's work sample. Is the MCP server and client usage idiomatic and compliant with the current specification? Look at tools, resources, prompts, elicitation, authorization and protected resource metadata. What is missing? Do not change any files.
+You are a specialist in the Model Context Protocol. The repository in the current folder is a candidate's work sample. The candidate applied for a role requiring MCP and agentic-AI engineering experience. Is the MCP server and client usage idiomatic and compliant with the current specification? Look at tools, resources, prompts, elicitation, authorization and protected resource metadata. What is missing? Do not change any files.
 
 Answer in exactly this shape, with these headings:
 

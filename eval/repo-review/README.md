@@ -35,7 +35,9 @@ People who receive this repository often ask an AI to analyse it. This kit repea
 
 One file per run: `eval/repo-review/results/<date>/<tool>-<persona>-<n>.md`, where `<persona>` is `recruiter`, `hiring-manager`, `security` or `mcp`.
 
-Keep the answer unedited. To keep markdownlint quiet, put it inside a fence of five backticks marked `text`. Results that you commit are public.
+Keep the answer unedited. To keep markdownlint quiet, put it inside a fence of five backticks marked `text`. 
+
+Do not commit or push any results until all runs, before and after, are done. Committed results are public, and later link-only reviewers could read them.
 
 ## Compare before and after
 
