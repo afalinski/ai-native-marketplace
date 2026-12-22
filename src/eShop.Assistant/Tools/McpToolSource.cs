@@ -21,11 +21,11 @@ public sealed class McpToolSource(
     {
         if (_client is null)
         {
-            var baseUrl = configuration["Mcp:Url"]
+            var endpoint = McpServerUrl.Endpoint(configuration)
                 ?? throw new InvalidOperationException("Mcp:Url is not configured.");
             var handler = new McpAccessTokenHandler(exchanger, user, time) { InnerHandler = new HttpClientHandler() };
             var transport = new HttpClientTransport(
-                new HttpClientTransportOptions { Endpoint = new Uri(baseUrl.TrimEnd('/') + "/mcp") },
+                new HttpClientTransportOptions { Endpoint = new Uri(endpoint) },
                 new HttpClient(handler),
                 ownsHttpClient: true);
             _client = await McpClient.CreateAsync(transport, ClientOptions(elicitation), cancellationToken: ct);

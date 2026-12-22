@@ -63,18 +63,21 @@ public static class AssistantExtensions
     }
 
     /// <summary>
-    /// Gives Identity and the MCP server the same canonical URL of the server. Identity names the API resource
-    /// after it; the server requires it as the token audience and publishes it in its resource metadata (RFC 8707).
+    /// Gives Identity, the MCP server and the assistant host the same canonical URL of the server (RFC 8707).
+    /// Identity names the API resource after it; the server requires it as the token audience and publishes it in
+    /// its resource metadata; the assistant host sends it as "resource" in its token exchange.
     /// It is the URL in .mcp.json. Needed in every mode, because the assistant exchanges tokens for it.
     /// </summary>
     public static void AddMcpResourceUrl(
         this IDistributedApplicationBuilder builder,
         IResourceBuilder<DotnetProjectResource> identityApi,
-        IResourceBuilder<DotnetProjectResource> mcp)
+        IResourceBuilder<DotnetProjectResource> mcp,
+        IResourceBuilder<DotnetProjectResource> assistant)
     {
         var url = ReferenceExpression.Create($"{mcp.GetEndpoint("http")}/mcp");
         identityApi.WithEnvironment("McpResourceUrl", url);
         mcp.WithEnvironment("Mcp__ResourceUrl", url);
+        assistant.WithEnvironment("Mcp__ResourceUrl", url);
     }
 
     /// <summary>

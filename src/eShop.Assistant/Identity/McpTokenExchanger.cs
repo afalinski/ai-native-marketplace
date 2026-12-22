@@ -32,6 +32,8 @@ public class McpTokenExchanger(HttpClient http, IConfiguration configuration, Ti
                     SubjectToken = subjectToken,
                     SubjectTokenType = OidcConstants.TokenTypeIdentifiers.AccessToken,
                     Scope = "eshop-mcp",
+                    // The MCP authorization spec: a token request names the server the token is for (RFC 8707).
+                    Resource = McpServerUrl.Resource(configuration),
                 },
                 ct);
         }
