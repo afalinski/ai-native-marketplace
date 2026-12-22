@@ -34,8 +34,15 @@ describe('TracePanel', () => {
     const shown = text(entry([question]))
 
     expect(shown).toContain("Server's question: Cancel order #5?")
-    expect(shown).not.toContain('ok: ')
+    expect(shown).not.toContain('result: ')
     expect(shown).toContain('No result received')
+  })
+
+  it('does not call a successful result a success', () => {
+    const shown = text(entry([question, { ok: true, text: 'Not cancelled: the user did not confirm.' }]))
+
+    expect(shown).toContain('result: Not cancelled: the user did not confirm.')
+    expect(shown).not.toContain('ok: ')
   })
 
   it('shows a failure without a question as the outcome', () => {

@@ -57,12 +57,14 @@ export async function streamChat(
   conversationId: string,
   message: string,
   onEvent: (event: ChatEvent) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   const response = await send(token, '/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Conversation-Id': conversationId },
     // The host reads the conversation id from the body.
     body: JSON.stringify({ conversationId, message }),
+    signal,
   })
 
   const reader = response.body!.getReader()

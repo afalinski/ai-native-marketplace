@@ -1,6 +1,6 @@
-import { useEffect, useReducer, useState, type FormEvent } from 'react'
+import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react'
 import { ApiError, errorText, getInfo, sendApproval, streamChat, type Info } from '../api'
-import { chatReducer, initialChatState } from '../chatReducer'
+import { chatReducer, initialChatState, type ChatEvent } from '../chatReducer'
 import { Banner } from './Banner'
 import { ConfirmCard } from './ConfirmCard'
 import { ModeBadge } from './ModeBadge'
@@ -19,6 +19,10 @@ export function Chat({ token, onUnauthorized }: Props) {
   const [info, setInfo] = useState<Info | null>(null)
   const [infoError, setInfoError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+  const stream = useRef<AbortController | null>(null)
+
+  // The host stops waiting when the chat goes away.
+  useEffect(() => () => stream.current?.abort(), [])
 
   const fail = (error: unknown, message = errorText(error)) => {
     if (error instanceof ApiError && error.status === 401) onUnauthorized()
@@ -40,28 +44,36 @@ export function Chat({ token, onUnauthorized }: Props) {
     setDraft('')
     dispatch({ type: 'user_message', text: message })
 
+    stream.current?.abort()
+    const controller = new AbortController()
+    stream.current = controller
+
     let finished = false
     try {
-      await streamChat(token, conversationId, message, (event) => {
+      const onEvent = (event: ChatEvent) => {
         finished ||= event.type === 'done'
         dispatch(event)
-      })
+      }
+      await streamChat(token, conversationId, message, onEvent, controller.signal)
       if (!finished) dispatch({ type: 'error', message: 'The connection closed before the answer finished.' })
     } catch (error) {
-      fail(error)
+      if (!controller.signal.aborted) fail(error)
     } finally {
       // Frees the input when the stream ended without its `done` event.
       if (!finished) dispatch({ type: 'done' })
     }
   }
 
+  // False means the answer did not arrive and can be sent again.
   const answer = async (approvalId: string, approve: boolean) => {
     try {
       await sendApproval(token, approvalId, approve)
       dispatch({ type: 'approval_sent', approvalId })
+      return true
     } catch (error) {
       const gone = error instanceof ApiError && error.status === 404
       fail(error, gone ? 'This confirmation is no longer valid.' : errorText(error))
+      return gone
     }
   }
 
@@ -83,7 +95,7 @@ export function Chat({ token, onUnauthorized }: Props) {
             <ConfirmCard
               key={state.pending.approvalId}
               approval={state.pending}
-              onAnswer={(approve) => void answer(state.pending!.approvalId, approve)}
+              onAnswer={(approve) => answer(state.pending!.approvalId, approve)}
             />
           )}
           <form onSubmit={(e) => void submit(e)}>

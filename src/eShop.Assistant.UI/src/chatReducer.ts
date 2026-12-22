@@ -127,7 +127,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     }
 
     case 'approval_sent':
-      return state.pending?.approvalId === action.approvalId ? { ...state, pending: null } : state
+      return state.pending?.approvalId === action.approvalId ? { ...state, pending: null, banner: null } : state
 
     case 'limit_reached':
       return { ...state, banner: { kind: 'limit', text: action.limit } }

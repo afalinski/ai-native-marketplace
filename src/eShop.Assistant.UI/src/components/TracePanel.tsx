@@ -33,7 +33,7 @@ export function TracePanel({ trace, busy }: Props) {
               {question && <div className="result">Server's question: {question.text}</div>}
               <div className="result">
                 {outcome
-                  ? `${outcome.ok ? 'ok' : 'failed'}: ${outcome.text}`
+                  ? `${outcome.ok ? 'result' : 'failed'}: ${outcome.text}`
                   : entry.decision === 'denied'
                     ? 'Not run.'
                     : busy && index === trace.length - 1

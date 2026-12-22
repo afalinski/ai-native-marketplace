@@ -3,7 +3,8 @@ import type { PendingApproval } from '../chatReducer'
 
 interface Props {
   approval: PendingApproval
-  onAnswer: (approve: boolean) => void
+  /** Resolving to false means the answer did not arrive: the buttons open again. */
+  onAnswer: (approve: boolean) => void | Promise<boolean>
 }
 
 /** Render it with `key={approvalId}`: the card remembers that it was answered. */
@@ -20,9 +21,9 @@ export function ConfirmCard({ approval, onAnswer }: Props) {
   const expired = secondsLeft === 0
   const disabled = answered || expired
 
-  const answer = (approve: boolean) => {
+  const answer = async (approve: boolean) => {
     setAnswered(true)
-    onAnswer(approve)
+    if ((await onAnswer(approve)) === false) setAnswered(false)
   }
 
   return (
@@ -34,10 +35,10 @@ export function ConfirmCard({ approval, onAnswer }: Props) {
           ? 'This confirmation has expired.'
           : `Time left: ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`}
       </p>
-      <button type="button" disabled={disabled} onClick={() => answer(true)}>
+      <button type="button" disabled={disabled} onClick={() => void answer(true)}>
         Yes
       </button>
-      <button type="button" disabled={disabled} onClick={() => answer(false)}>
+      <button type="button" disabled={disabled} onClick={() => void answer(false)}>
         No
       </button>
     </section>
