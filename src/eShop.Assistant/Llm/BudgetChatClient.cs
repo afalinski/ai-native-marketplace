@@ -10,6 +10,18 @@ public sealed class BudgetChatClient(IChatClient inner, int maxCalls, int tokenB
     private int _calls;
     private long _tokens;
 
+    /// <summary>The tokens counted in this turn.</summary>
+    public long Tokens
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _tokens;
+            }
+        }
+    }
+
     public void ResetTurn()
     {
         lock (_gate)

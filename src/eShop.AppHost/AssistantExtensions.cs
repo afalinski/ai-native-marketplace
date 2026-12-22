@@ -63,20 +63,32 @@ public static class AssistantExtensions
     }
 
     /// <summary>
+    /// Gives Identity and the MCP server the same canonical URL of the server. Identity names the API resource
+    /// after it; the server requires it as the token audience and publishes it in its resource metadata (RFC 8707).
+    /// It is the URL in .mcp.json. Needed in every mode, because the assistant exchanges tokens for it.
+    /// </summary>
+    public static void AddMcpResourceUrl(
+        this IDistributedApplicationBuilder builder,
+        IResourceBuilder<DotnetProjectResource> identityApi,
+        IResourceBuilder<DotnetProjectResource> mcp)
+    {
+        var url = ReferenceExpression.Create($"{mcp.GetEndpoint("http")}/mcp");
+        identityApi.WithEnvironment("McpResourceUrl", url);
+        mcp.WithEnvironment("Mcp__ResourceUrl", url);
+    }
+
+    /// <summary>
     /// Registers Claude Code in Identity, so that it can sign in to the MCP server. Run mode only.
     /// </summary>
     public static void AddClaudeCodeClient(
         this IDistributedApplicationBuilder builder,
-        IResourceBuilder<DotnetProjectResource> identityApi,
-        IResourceBuilder<DotnetProjectResource> mcp)
+        IResourceBuilder<DotnetProjectResource> identityApi)
     {
         if (!builder.ExecutionContext.IsRunMode)
         {
             return;
         }
 
-        identityApi.WithEnvironment("ClaudeCodeClient", "true")
-            // Claude Code sends this URL as the "resource" parameter. It is the URL in .mcp.json.
-            .WithEnvironment("McpResourceUrl", ReferenceExpression.Create($"{mcp.GetEndpoint("http")}/mcp"));
+        identityApi.WithEnvironment("ClaudeCodeClient", "true");
     }
 }

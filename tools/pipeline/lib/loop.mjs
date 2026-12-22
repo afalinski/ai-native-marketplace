@@ -36,6 +36,8 @@ export async function runRounds({ implement, test, review, maxRounds = MAX_ROUND
   for (let k = 1; k <= maxRounds; k++) {
     const impl = await implement(k, feedback);
     const tests = await test(k);
+    // No further round can turn such a change green, and asking would invite an unrelated token test.
+    if (tests.untestable) return { outcome: "escalated", reason: "nothing in this change is .NET-testable; make it by hand", rounds: k, history };
     let rev = await review(k);
     let reviewRetried = false;
     if (!rev?.structured) {

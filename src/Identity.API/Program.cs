@@ -32,8 +32,8 @@ builder.Services.AddIdentityServer(options =>
     options.Logging.TokenRequestSensitiveValuesFilter.Add("subject_token");
 })
 .AddInMemoryIdentityResources(Config.GetResources())
-.AddInMemoryApiScopes(Config.GetApiScopes())
-.AddInMemoryApiResources(Config.GetApis())
+.AddInMemoryApiScopes(Config.GetApiScopes(builder.Configuration))
+.AddInMemoryApiResources(Config.GetApis(builder.Configuration))
 .AddInMemoryClients(Config.GetClients(builder.Configuration))
 .AddAspNetIdentity<ApplicationUser>()
 .AddExtensionGrantValidator<TokenExchangeGrantValidator>()
@@ -53,12 +53,6 @@ app.UseStaticFiles();
 // This cookie policy fixes login issues with Chrome 80+ using HTTP
 app.UseCookiePolicy(new CookiePolicyOptions { MinimumSameSitePolicy = SameSiteMode.Lax });
 app.UseRouting();
-// Both settings come from the AppHost in run mode only. This must run before IdentityServer reads the request.
-var mcpResourceUrl = app.Configuration["McpResourceUrl"];
-if (app.Configuration.GetValue<bool>("ClaudeCodeClient") && !string.IsNullOrEmpty(mcpResourceUrl))
-{
-    app.UseMiddleware<McpResourceIndicatorMiddleware>(mcpResourceUrl);
-}
 app.UseIdentityServer();
 app.UseAuthorization();
 

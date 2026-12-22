@@ -148,6 +148,22 @@ describe('TracePanel tool results from MCP', () => {
     expect(shown(JSON.stringify(value))).toEqual({ text: JSON.stringify(value, null, 2), plain: false })
   })
 
+  it('shows structuredContent, not the text copy of it, pretty-printed', () => {
+    const value = JSON.stringify({ content: [block('{"id":1}')], structuredContent: { id: 1, status: 'Paid' } })
+    const { container } = render(
+      <TracePanel trace={[entry([{ ok: true, text: value }], { decision: 'allowed' })]} busy={false} />,
+    )
+
+    expect(container.querySelector('.result > pre')!.textContent).toBe('{\n  "id": 1,\n  "status": "Paid"\n}')
+    expect(container.querySelector('details.raw pre')!.textContent).toBe(value)
+  })
+
+  it('shows the message of an error result, whatever structuredContent says', () => {
+    const value = { content: [block('Order 1 was not found.')], structuredContent: { id: 1 }, isError: true }
+
+    expect(shown(JSON.stringify(value))).toEqual({ text: 'Order 1 was not found.', plain: true })
+  })
+
   const cut = (value: unknown, drop: number) => `${JSON.stringify(value).slice(0, -drop)}…[truncated]`
 
   it('shows the readable part of a truncated envelope', () => {

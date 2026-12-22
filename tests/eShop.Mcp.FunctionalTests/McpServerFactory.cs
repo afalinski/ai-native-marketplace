@@ -19,8 +19,11 @@ public sealed class McpServerFactory : WebApplicationFactory<Program>
     private readonly string _orderingCs;
     private readonly IOrderingCommands? _ordering;
 
-    public McpServerFactory(string catalogCs, string orderingCs, IOrderingCommands? ordering = null)
+    private readonly bool _resourceUrlConfigured;
+
+    public McpServerFactory(string catalogCs, string orderingCs, IOrderingCommands? ordering = null, bool resourceUrlConfigured = true)
     {
+        _resourceUrlConfigured = resourceUrlConfigured;
         _catalogCs = catalogCs;
         _orderingCs = orderingCs;
         _ordering = ordering;
@@ -31,6 +34,10 @@ public sealed class McpServerFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:catalogdb-readonly", _catalogCs);
         builder.UseSetting("ConnectionStrings:orderingdb-readonly", _orderingCs);
         builder.UseSetting("Identity:Url", "https://identity.test");
+        if (_resourceUrlConfigured)
+        {
+            builder.UseSetting("Mcp:ResourceUrl", TestTokens.ResourceUrl);
+        }
 
         builder.ConfigureTestServices(services =>
         {
@@ -54,7 +61,7 @@ public sealed class McpServerFactory : WebApplicationFactory<Program>
         }
     }
 
-    public async Task<McpClient> CreateClientAsync(McpClientOptions? options = null, string? role = "support", string audience = "eshop-mcp")
+    public async Task<McpClient> CreateClientAsync(McpClientOptions? options = null, string? role = "support", string audience = TestTokens.ResourceUrl)
     {
         var transportOptions = new HttpClientTransportOptions
         {

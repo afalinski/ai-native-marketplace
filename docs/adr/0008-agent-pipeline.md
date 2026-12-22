@@ -12,7 +12,7 @@ The spec is `docs/superpowers/specs/2026-11-16-agent-pipeline-design.md`. The co
 Build the pipeline as code that calls `claude -p` with a role. Four decisions of stage 3 and two more:
 
 - **Orchestrator is code, not an agent.** The round counter, the stop and the escalation live in the script. Rejected: an orchestrator agent (the round limit would be a request in a prompt, hard to repeat and measure), and agent teams (the pipeline is sequential, so there is nothing to parallelise, and it is expensive).
-- **Local first on the subscription, CI later on a separate API key with a spending limit.** Debugging in CI is slow and expensive. The subscription token is personal and shares the Pro limits, so it does not fit a team. Andrei creates the key and the limit in the Claude Console.
+- **Local first on the subscription, CI later on a separate API key with a spending limit.** Debugging in CI is slow and expensive. The subscription token is personal and shares the Pro limits, so it does not fit a team. I create the key and the limit in the Claude Console.
 - **The first task is a calibration task:** card number and CVV in the log (`OrdersApi.cs:134`). Big tasks (Kafka, outbox, auth in Catalog) come after the pipeline works. The reviewer must not demand a fix for `{@Command}` at `:148`.
 - **Own reviewer in the loop, ready-made reviewer on PRs.** The loop uses a read-only role with a machine-readable verdict (`APPROVE` or `CHANGES_REQUESTED`, findings blocking or non-blocking). The orchestrator reads it for the round counter. Every PR later gets the ready-made `code-review` plugin through `claude-code-action@v1`.
 - **The tester is code, not an agent.** The orchestrator runs build and tests and hands the failures to the implementer. Rejected: an LLM tester. Trade-off: no test ideas from the tester; the implementer writes tests and the reviewer judges them.
@@ -31,7 +31,7 @@ Build the pipeline as code that calls `claude -p` with a role. Four decisions of
 - Details: `docs/superpowers/specs/2026-11-16-agent-pipeline-design.md`, `docs/experiments.md` (E12, E13).
 
 ## Amendment (2026-11-17): CI review uses the subscription token
-- **Change to the second decision.** The PR review workflow (`.github/workflows/claude-code-review.yml`) authenticates with `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, not with a separate API key. Andrei decided this to avoid paying for API credits on top of his Pro subscription.
+- **Change to the second decision.** The PR review workflow (`.github/workflows/claude-code-review.yml`) authenticates with `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, not with a separate API key. I decided this to avoid paying for API credits on top of my Pro subscription.
 - **Accepted costs.**
   - Reviews draw on his Pro subscription limits, the same ones his local sessions use.
   - The token is personal, so this setup is valid for this pet project, not for a team.
@@ -40,7 +40,7 @@ Build the pipeline as code that calls `claude -p` with a role. Four decisions of
 - **Status (2026-11-17): blocked upstream.**
   - Every CI run stops on the first request: `is_error`, 1 turn, $0, about 2 s after start. That happened with a new token, and again after Pro credits were added.
   - The same signature is reported in the open issue [anthropics/claude-code-action#1614](https://github.com/anthropics/claude-code-action/issues/1614), for Pro, Max and Team accounts. It shows as a 401 "OAuth access token is invalid" in CI, while the same account works locally. There is no maintainer fix yet.
-  - Andrei decided to keep the workflow and the secret as they are, and to review PRs locally with the `code-review` plugin (`/code-review <PR>`) until the issue is fixed or a Console API key is funded.
+  - I decided to keep the workflow and the secret as they are, and to review PRs locally with the `code-review` plugin (`/code-review <PR>`) until the issue is fixed or a Console API key is funded.
 
 ## Amendment (2026-12-22): CI review runs on manual dispatch
 

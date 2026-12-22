@@ -96,32 +96,44 @@ public class AssistantExtensionsTests
     }
 
     [TestMethod]
-    public async Task AddClaudeCodeClient_RunMode_SetsIdentityFlagAndResourceUrl()
+    public async Task AddClaudeCodeClient_RunMode_SetsIdentityFlag()
     {
         var (builder, identity, identityAnnotations, _, _) = AddAssistant();
-        var mcp = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "eshop-mcp"));
 
-        builder.AddClaudeCodeClient(identity, mcp);
+        builder.AddClaudeCodeClient(identity);
 
         var env = await GetEnvironment(builder, identity.Resource, identityAnnotations);
         Assert.AreEqual("true", env["ClaudeCodeClient"]);
-        var url = Assert.IsInstanceOfType<ReferenceExpression>(env["McpResourceUrl"]);
-        Assert.AreEqual("{0}/mcp", url.Format);
-        AssertEndpoint(url.ValueProviders.Single(), "eshop-mcp");
     }
 
     [TestMethod]
     public async Task AddClaudeCodeClient_PublishMode_SetsNothing()
     {
         var (builder, identity, identityAnnotations, _, _) = AddAssistant(args: ["--publisher", "manifest"]);
-        var mcp = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "eshop-mcp"));
         Assert.IsTrue(builder.ExecutionContext.IsPublishMode);
 
-        builder.AddClaudeCodeClient(identity, mcp);
+        builder.AddClaudeCodeClient(identity);
 
         var env = await GetEnvironment(builder, identity.Resource, identityAnnotations);
         Assert.IsFalse(env.ContainsKey("ClaudeCodeClient"));
-        Assert.IsFalse(env.ContainsKey("McpResourceUrl"));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AddMcpResourceUrl_GivesIdentityAndServerTheSameUrl(bool publish)
+    {
+        var (builder, identity, identityAnnotations, _, _) = AddAssistant(args: publish ? ["--publisher", "manifest"] : null);
+        var mcp = builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single(r => r.Name == "eshop-mcp"));
+        var mcpAnnotations = mcp.Resource.Annotations.Count;
+
+        builder.AddMcpResourceUrl(identity, mcp);
+
+        var url = Assert.IsInstanceOfType<ReferenceExpression>(
+            (await GetEnvironment(builder, identity.Resource, identityAnnotations))["McpResourceUrl"]);
+        Assert.AreEqual("{0}/mcp", url.Format);
+        AssertEndpoint(url.ValueProviders.Single(), "eshop-mcp");
+        Assert.AreSame(url, (await GetEnvironment(builder, mcp.Resource, mcpAnnotations))["Mcp__ResourceUrl"]);
     }
 
     private static (

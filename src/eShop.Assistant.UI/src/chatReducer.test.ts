@@ -51,6 +51,12 @@ describe('chatReducer', () => {
     })
   })
 
+  it('confirm_required keeps the preview for the card', () => {
+    const preview = { tool: 'get_order', ok: true, data: { buyerName: 'Jane' }, note: null }
+
+    expect(run({ ...confirm, preview } as ChatAction).pending?.preview).toEqual(preview)
+  })
+
   it('approval_sent clears pending', () => {
     expect(run(confirm, { type: 'approval_sent', approvalId: 'a1' }).pending).toBeNull()
   })

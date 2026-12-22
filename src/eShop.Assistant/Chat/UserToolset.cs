@@ -14,6 +14,10 @@ public sealed record UserToolset(List<AITool> Allowed, List<AITool> Hidden)
     /// <summary>The names for the system prompt.</summary>
     public IReadOnlyList<string> AllowedNames => Allowed.Select(t => t.Name).ToList();
 
+    /// <summary>A wrapped tool by name, allowed or hidden: a hidden one still denies and logs.</summary>
+    public AIFunction? Find(string name) =>
+        Allowed.Concat(Hidden).OfType<AIFunction>().FirstOrDefault(t => t.Name == name);
+
     public static async Task<UserToolset> BuildAsync(
         IToolSource toolSource, ClaimsPrincipal user, ToolPolicy policy, string role,
         Func<AIFunction, AIFunction> wrap, CancellationToken ct)

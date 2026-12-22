@@ -53,7 +53,7 @@ public class InjectionReplayTests
             return "cancelled";
         }, "cancel_order");
         _service = new ChatService(_model, new ChatServiceTests.FakeTools(searchCatalog, cancelOrder), new ToolPolicy(o),
-            new SystemPromptBuilder(), new ConversationStore(o),
+            new SystemPromptBuilder(), new ConversationStore(o, TimeProvider.System),
             new StoreApprovalGate(_approvals, NullLogger<StoreApprovalGate>.Instance), o, NullLogger<ChatService>.Instance);
     }
 

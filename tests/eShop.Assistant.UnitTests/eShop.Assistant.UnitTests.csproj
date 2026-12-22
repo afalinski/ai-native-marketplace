@@ -22,4 +22,8 @@
     <ProjectReference Include="..\..\src\eShop.Assistant\eShop.Assistant.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\CancelQuestions.cs" Link="Shared\CancelQuestions.cs" />
+  </ItemGroup>
+
 </Project>

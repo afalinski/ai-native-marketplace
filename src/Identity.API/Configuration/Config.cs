@@ -10,31 +10,66 @@
         // The role that may act on orders. eShop.Mcp, Ordering.API and the assistant host check the same value.
         public const string SupportRole = "support";
 
-        // ApiResources define the apis in your system
-        public static IEnumerable<ApiResource> GetApis()
+        // The scope of the MCP server. The resource behind it is named by the server's canonical URL, see below.
+        public const string McpScope = "eshop-mcp";
+
+        // The canonical URL of eShop.Mcp, for example http://localhost:5230/mcp. Null when it is not configured:
+        // then neither the MCP resource nor its scope exists. A logical name would give tokens that are not
+        // bound to the server (RFC 8707).
+        public static string GetMcpResourceUrl(IConfiguration configuration)
         {
-            return new List<ApiResource>
+            var url = configuration["McpResourceUrl"];
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return null;
+            }
+
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new InvalidOperationException("McpResourceUrl is not an absolute http or https URL.");
+            }
+
+            return url;
+        }
+
+        // ApiResources define the apis in your system
+        public static IEnumerable<ApiResource> GetApis(IConfiguration configuration)
+        {
+            var apis = new List<ApiResource>
             {
                 new ApiResource("orders", "Orders Service") { Scopes = { "orders" }, UserClaims = { JwtClaimTypes.Role } },
                 new ApiResource("basket", "Basket Service"),
                 new ApiResource("webhooks", "Webhooks registration Service"),
                 new ApiResource("assistant", "eShop Assistant") { Scopes = { "assistant" }, UserClaims = { JwtClaimTypes.Role } },
-                new ApiResource("eshop-mcp", "eShop MCP Server") { Scopes = { "eshop-mcp" }, UserClaims = { JwtClaimTypes.Role } },
             };
+
+            // An MCP client sends the server URL as "resource", and the URL becomes the "aud" of its token.
+            if (GetMcpResourceUrl(configuration) is { } mcpUrl)
+            {
+                apis.Add(new ApiResource(mcpUrl, "eShop MCP Server") { Scopes = { McpScope }, UserClaims = { JwtClaimTypes.Role } });
+            }
+
+            return apis;
         }
 
         // ApiScope is used to protect the API 
         //The effect is the same as that of API resources in IdentityServer 3.x
-        public static IEnumerable<ApiScope> GetApiScopes()
+        public static IEnumerable<ApiScope> GetApiScopes(IConfiguration configuration)
         {
-            return new List<ApiScope>
+            var scopes = new List<ApiScope>
             {
                 new ApiScope("orders", "Orders Service"),
                 new ApiScope("basket", "Basket Service"),
                 new ApiScope("webhooks", "Webhooks registration Service"),
                 new ApiScope("assistant", "eShop Assistant"),
-                new ApiScope("eshop-mcp", "eShop MCP Server"),
             };
+
+            if (GetMcpResourceUrl(configuration) is not null)
+            {
+                scopes.Add(new ApiScope(McpScope, "eShop MCP Server"));
+            }
+
+            return scopes;
         }
 
         // Identity resources are data like user ID, name, or email address of a user

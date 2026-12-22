@@ -8,4 +8,6 @@ public sealed record PendingApproval(
     string ToolCallId,
     string Tool,
     IReadOnlyDictionary<string, object?> Args,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    // The order status that the card showed. Null when there was no preview to read it from.
+    string? ShownStatus = null);

@@ -38,7 +38,7 @@ public sealed class CancelOrderTool
     // Outcomes: success and "the user said no" are normal text; every case where the order is still not cancelled
     // because something is wrong or missing (not cancellable, no way to ask, Ordering failure) is isError=true.
     [Authorize(Roles = McpRoles.Support)]
-    [McpServerTool(Name = "cancel_order", Destructive = true, ReadOnly = false)]
+    [McpServerTool(Name = "cancel_order", Title = "Cancel order", Destructive = true, ReadOnly = false, Idempotent = false, OpenWorld = false)]
     [Description("Cancel an order. Always asks the human to confirm first. Orders that are Paid, Shipped or already Cancelled cannot be cancelled.")]
     public async Task<CallToolResult> CancelOrderAsync(
         McpServer server,
@@ -49,8 +49,20 @@ public sealed class CancelOrderTool
     {
         var responses = context.Params?.InputResponses;
 
-        // An answer is only valid together with the state of the question that was asked for this order and reason.
-        if (responses is not null && !_confirmation.Matches(context.Params?.RequestState, order_id, reason))
+        var caller = CancelCaller.From(_http.HttpContext?.User);
+        if (caller is null)
+        {
+            return Error("Not cancelled: the token does not say which user and client are asking.");
+        }
+
+        InputResponse? answer = null;
+        responses?.TryGetValue(ConfirmKey, out answer);
+
+        // An answer is only valid together with the state of the question that this caller was asked for this order
+        // and reason, and only once.
+        AskedQuestion asked = default;
+        if (responses is not null
+            && !_confirmation.TryRedeem(context.Params?.RequestState, order_id, reason, caller, out asked))
         {
             return Error("Not cancelled: confirmation is missing or does not match this order.");
         }
@@ -61,7 +73,14 @@ public sealed class CancelOrderTool
             return Error($"Not cancelled: {order.CancelReason}");
         }
 
-        if (responses is null || !responses.TryGetValue(ConfirmKey, out var answer))
+        var result = answer?.Deserialize(InputResponse.ElicitResultJsonTypeInfo);
+        var confirmed = result is { IsAccepted: true }
+            && result.Content?.TryGetValue(ConfirmKey, out var value) == true
+            && value.ValueKind == JsonValueKind.True;
+
+        // A yes for another status is not a yes for this one: ask again and say why.
+        var statusChanged = confirmed && order.Status != asked.Status;
+        if (answer is null || statusChanged)
         {
             // IsMrtrSupported only reflects the protocol version; a client without an elicitation handler still negotiates it.
             if (!server.IsMrtrSupported || server.ClientCapabilities?.Elicitation is null)
@@ -74,7 +93,9 @@ public sealed class CancelOrderTool
                 {
                     [ConfirmKey] = InputRequest.ForElicitation(new ElicitRequestParams
                     {
-                        Message = BuildMessage(order, reason),
+                        Message = statusChanged
+                            ? $"The order status changed from {asked.Status} to {order.Status}, so your answer was not applied. {BuildMessage(order, reason)}"
+                            : BuildMessage(order, reason),
                         RequestedSchema = new ElicitRequestParams.RequestSchema
                         {
                             Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>
@@ -84,16 +105,16 @@ public sealed class CancelOrderTool
                         }
                     })
                 },
-                requestState: _confirmation.Protect(order.Id, reason, order.Status));
+                requestState: _confirmation.Protect(order.Id, reason, order.Status, caller, statusChanged ? asked.Status : null));
         }
 
-        var result = answer.Deserialize(InputResponse.ElicitResultJsonTypeInfo);
-        var confirmed = result is { IsAccepted: true }
-            && result.Content?.TryGetValue(ConfirmKey, out var value) == true
-            && value.ValueKind == JsonValueKind.True;
         if (!confirmed)
         {
-            return Text("Not cancelled: the user did not confirm.");
+            // A client that approves only once, such as the assistant, declines the second question by itself. The
+            // user did say yes, so "did not confirm" would be false.
+            return asked.ReaskedFrom is { } previous
+                ? Error($"Not cancelled: the order status changed from {previous} to {asked.Status} and the new question was not confirmed.")
+                : Text("Not cancelled: the user did not confirm.");
         }
 
         // The caller's own token goes to Ordering (after an exchange), so Ordering sees who acts, not just the MCP server.

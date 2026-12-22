@@ -67,6 +67,22 @@ public sealed class OrderingApiTests : IClassFixture<OrderingApiFixture>
         Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    // A valid token of this authorization server, issued for another API (here the assistant), cannot cancel.
+    [Fact]
+    public async Task Cancel_WithTokenForAnotherAudience_403()
+    {
+        var content = new StringContent(BuildOrder(), UTF8Encoding.UTF8, "application/json")
+        {
+            Headers = { { "x-requestid", Guid.NewGuid().ToString() } }
+        };
+        var request = new HttpRequestMessage(HttpMethod.Put, "api/orders/cancel") { Content = content };
+        request.Headers.Add("x-test-audience", "assistant");
+
+        var response = await _httpClient.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private Task<HttpResponseMessage> SendDelegatedCancelAsync(string delegated)
     {
         var content = new StringContent(BuildOrder(), UTF8Encoding.UTF8, "application/json")

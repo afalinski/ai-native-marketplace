@@ -11,6 +11,7 @@ public interface IApprovalGate
         string toolCallId,
         string tool,
         IReadOnlyDictionary<string, object?> args,
+        ApprovalPreview? preview,
         IChatEventSink sink,
         CancellationToken ct);
 }

@@ -24,7 +24,8 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
     private readonly Dictionary<Guid, Entry> _entries = [];
 
     public PendingApproval Create(
-        string sub, string conversationId, string toolCallId, string tool, IReadOnlyDictionary<string, object?> args)
+        string sub, string conversationId, string toolCallId, string tool, IReadOnlyDictionary<string, object?> args,
+        string? shownStatus = null)
     {
         lock (_lock)
         {
@@ -43,7 +44,7 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
             }
 
             var approval = new PendingApproval(Guid.NewGuid(), sub, conversationId, toolCallId, tool, Snapshot(args),
-                time.GetUtcNow() + TimeSpan.FromSeconds(options.Value.ApprovalTimeoutSeconds));
+                time.GetUtcNow() + TimeSpan.FromSeconds(options.Value.ApprovalTimeoutSeconds), shownStatus);
             _entries.Add(approval.Id, new Entry(approval));
             return approval;
         }
@@ -107,15 +108,7 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
     {
         lock (_lock)
         {
-            var entry = _entries.Values.FirstOrDefault(e =>
-                e.State == State.Approved
-                && !IsExpired(e)
-                && e.Approval.Sub == sub
-                && e.Approval.ConversationId == conversationId
-                && e.Approval.ToolCallId == toolCallId
-                && e.Approval.Tool == tool
-                && OrderId(e.Approval.Args) == orderId
-                && string.Equals(Reason(e.Approval.Args), reason, StringComparison.Ordinal));
+            var entry = Unused(sub, conversationId, toolCallId, tool, orderId, reason);
             if (entry is null)
             {
                 return false;
@@ -125,6 +118,27 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
             return true;
         }
     }
+
+    /// <summary>The status on the card of the still unused approval of exactly this call, or null.</summary>
+    public string? ShownStatus(string sub, string conversationId, string toolCallId, string tool, int orderId, string reason)
+    {
+        lock (_lock)
+        {
+            return Unused(sub, conversationId, toolCallId, tool, orderId, reason)?.Approval.ShownStatus;
+        }
+    }
+
+    // Under the lock.
+    private Entry? Unused(string sub, string conversationId, string toolCallId, string tool, int orderId, string reason) =>
+        _entries.Values.FirstOrDefault(e =>
+            e.State == State.Approved
+            && !IsExpired(e)
+            && e.Approval.Sub == sub
+            && e.Approval.ConversationId == conversationId
+            && e.Approval.ToolCallId == toolCallId
+            && e.Approval.Tool == tool
+            && OrderId(e.Approval.Args) == orderId
+            && string.Equals(Reason(e.Approval.Args), reason, StringComparison.Ordinal));
 
     // What the user approves must not change or be disposed afterwards.
     private static ReadOnlyDictionary<string, object?> Snapshot(IReadOnlyDictionary<string, object?> args) =>

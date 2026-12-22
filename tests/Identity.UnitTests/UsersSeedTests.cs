@@ -1,6 +1,7 @@
 using eShop.Identity.API;
 using eShop.Identity.API.Models;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -20,6 +21,24 @@ public class UsersSeedTests
         await userManager.Received(1).CreateAsync(
             Arg.Is<ApplicationUser>(u => u.UserName == "support" && u.Email == "support@eshop.local"), "Pass123$");
         await userManager.Received(1).AddToRoleAsync(Arg.Is<ApplicationUser>(u => u.UserName == "support"), "support");
+    }
+
+    // The role can cancel any order and the password is public, so it exists on developer machines only.
+    [TestMethod]
+    [DataRow("Production")]
+    [DataRow("Staging")]
+    public async Task OutsideDevelopment_NoSupportRoleOrUser(string environment)
+    {
+        var (userManager, roleManager) = CreateManagers();
+
+        await RunSeedAsync(userManager, roleManager, environment);
+
+        await roleManager.DidNotReceive().CreateAsync(Arg.Any<IdentityRole>());
+        await userManager.DidNotReceive().CreateAsync(Arg.Is<ApplicationUser>(u => u.UserName == "support"), Arg.Any<string>());
+        await userManager.DidNotReceive().AddToRoleAsync(Arg.Any<ApplicationUser>(), Arg.Any<string>());
+        // The upstream users are seeded as before.
+        await userManager.Received(1).CreateAsync(Arg.Is<ApplicationUser>(u => u.UserName == "alice"), "Pass123$");
+        await userManager.Received(1).CreateAsync(Arg.Is<ApplicationUser>(u => u.UserName == "bob"), "Pass123$");
     }
 
     [TestMethod]
@@ -89,6 +108,11 @@ public class UsersSeedTests
     }
 
     // The seed never reads the DbContext, so null is passed.
-    private static Task RunSeedAsync(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager) =>
-        new UsersSeed(NullLogger<UsersSeed>.Instance, userManager, roleManager).SeedAsync(null!);
+    private static Task RunSeedAsync(
+        UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager, string environment = "Development")
+    {
+        var host = Substitute.For<IHostEnvironment>();
+        host.EnvironmentName.Returns(environment);
+        return new UsersSeed(NullLogger<UsersSeed>.Instance, userManager, roleManager, host).SeedAsync(null!);
+    }
 }

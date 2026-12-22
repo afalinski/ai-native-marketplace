@@ -28,4 +28,8 @@
     <Content Include="..\..\src\Catalog.API\Setup\catalog.json" Link="catalog.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\CancelQuestions.cs" Link="Shared\CancelQuestions.cs" />
+  </ItemGroup>
+
 </Project>

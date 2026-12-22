@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PendingApproval } from '../chatReducer'
 import { WarningIcon } from './icons'
+import { OrderPreview } from './OrderPreview'
 import { orderRef, toolLabel } from './toolCalls'
 import './confirm.css'
 
@@ -74,6 +75,7 @@ export function ConfirmCard({ approval, onAnswer }: Props) {
         </summary>
         <pre>{JSON.stringify(approval.arguments, null, 2)}</pre>
       </details>
+      {approval.preview && <OrderPreview preview={approval.preview} />}
       <div
         className="countdown"
         role="progressbar"

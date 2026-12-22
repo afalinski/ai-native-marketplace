@@ -1,6 +1,9 @@
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol;
+using System.IO.Pipelines;
 using System.Text.Json;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Server;
 using System.Net.Http;
 #nullable enable
 using System.Linq;
@@ -44,7 +47,7 @@ public class PolicyFunctionTests
     private sealed class ApprovingGate : IApprovalGate
     {
         public Task<bool> RequestAsync(PolicyCallContext context, string toolCallId, string tool,
-            IReadOnlyDictionary<string, object?> args, IChatEventSink sink, CancellationToken ct) => Task.FromResult(true);
+            IReadOnlyDictionary<string, object?> args, ApprovalPreview? preview, IChatEventSink sink, CancellationToken ct) => Task.FromResult(true);
     }
 
     private static readonly PolicyCallContext Support = new("sub-1", "support", "conv-1");
@@ -203,6 +206,46 @@ public class PolicyFunctionTests
     {
         protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken) =>
             ValueTask.FromResult<object?>(result);
+    }
+
+    // eShop.Mcp answers a read tool with the value twice: as a text block and as structuredContent. One copy is enough.
+    [TestMethod]
+    [DataRow(8000, "{\"id\":7,\"buyer\":\"Jane Fox\"}")]
+    [DataRow(10, "{\"id\":7,\"b…[truncated]")]
+    public async Task StructuredResult_IsGivenOnce_AsCompactJson(int max, string expected)
+    {
+        var ct = TestContext.CancellationToken;
+        var toServer = new Pipe();
+        var toClient = new Pipe();
+        var serverTool = McpServerTool.Create(
+            () => new { id = 7, buyer = "Jane Fox" },
+            new McpServerToolCreateOptions { Name = "get_order", UseStructuredContent = true });
+        await using var server = McpServer.Create(
+            new StreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream()),
+            new McpServerOptions { ToolCollection = [serverTool] });
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var serving = server.RunAsync(stop.Token);
+
+        await using (var client = await McpClient.CreateAsync(
+            new StreamClientTransport(toServer.Writer.AsStream(), toClient.Reader.AsStream()), cancellationToken: ct))
+        {
+            var sink = new ListSink();
+            var fn = Wrap((await client.ListToolsAsync(cancellationToken: ct)).Single(), Support, sink, max: max);
+
+            var result = await fn.InvokeAsync(new AIFunctionArguments(), ct);
+
+            Assert.AreEqual(expected, result?.ToString());
+            Assert.AreEqual(expected, sink.Events.OfType<ToolResultEvent>().Single().Text);
+        }
+
+        await stop.CancelAsync();
+        try
+        {
+            await serving;
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     [TestMethod]

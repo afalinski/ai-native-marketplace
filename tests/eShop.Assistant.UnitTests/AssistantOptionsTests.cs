@@ -30,12 +30,34 @@ public class AssistantOptionsTests
         Assert.AreEqual(60, options.ModelCallTimeoutSeconds);
         Assert.AreEqual(10, options.MessagesPerMinute);
         Assert.AreEqual(300, options.ApprovalTimeoutSeconds);
+        Assert.AreEqual(20, options.MaxConversationsPerUser);
+        Assert.AreEqual(120, options.ConversationIdleMinutes);
+        Assert.AreEqual(10, options.PreviewTimeoutSeconds);
         CollectionAssert.AreEqual(
             new[] { "search_catalog", "get_order", "find_orders", "find_stuck_orders", "get_buyer_summary", "cancel_order" },
             options.Roles["support"]);
         CollectionAssert.AreEqual(new[] { "search_catalog" }, options.Roles["customer"]);
         CollectionAssert.AreEqual(new[] { "cancel_order" }, options.DestructiveTools);
         Assert.IsTrue(string.IsNullOrEmpty(options.AnthropicApiKey));
+        var preview = options.DestructivePreviews["cancel_order"];
+        Assert.AreEqual("get_order", preview.Tool);
+        Assert.AreEqual("order_id", preview.Arguments["order_id"]);
+    }
+
+    // A preview runs without a card, so it must never be a destructive tool.
+    [TestMethod]
+    [DataRow("cancel_order")]
+    [DataRow("")]
+    public void UnsafePreviewTool_FailsAtStart(string tool)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
+            .UseEnvironment("Development")
+            .UseSetting("Identity:Url", "http://identity.test")
+            .UseSetting("Assistant:DestructivePreviews:cancel_order:Tool", tool));
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+
+        Assert.Contains("DestructivePreviews", ex.Message);
     }
 
     [TestMethod]
@@ -49,6 +71,10 @@ public class AssistantOptionsTests
     [DataRow("ModelCallTimeoutSeconds", "0")]
     [DataRow("MessagesPerMinute", "0")]
     [DataRow("ApprovalTimeoutSeconds", "-1")]
+    [DataRow("MaxConversationsPerUser", "0")]
+    [DataRow("ConversationIdleMinutes", "0")]
+    [DataRow("PreviewTimeoutSeconds", "0")]
+    [DataRow("PreviewTimeoutSeconds", "600")]
     public void InvalidLimit_FailsAtStart(string name, string value)
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b

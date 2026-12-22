@@ -9,6 +9,7 @@ using eShop.Identity.API.Configuration;
 using eShop.Identity.API.Models;
 using eShop.Identity.API.Services;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -21,6 +22,8 @@ namespace eShop.Identity.UnitTests;
 [TestClass]
 public class ActClaimInAccessTokenTests
 {
+    private static readonly IConfiguration NoSettings = new ConfigurationBuilder().Build();
+
     private const string ActValue = "{\"client_id\":\"eshop-assistant\"}";
 
     [TestMethod]
@@ -56,8 +59,8 @@ public class ActClaimInAccessTokenTests
             "user-1", authenticationMethod,
             [new Claim(JwtClaimTypes.Actor, ActValue, IdentityServerConstants.ClaimValueTypes.Json)]).Subject;
 
-        var api = Config.GetApis().Single(a => a.Name == "orders");
-        var scope = Config.GetApiScopes().Single(s => s.Name == "orders");
+        var api = Config.GetApis(NoSettings).Single(a => a.Name == "orders");
+        var scope = Config.GetApiScopes(NoSettings).Single(s => s.Name == "orders");
         var resources = new ResourceValidationResult(new Resources([], [api], [scope]))
         {
             ParsedScopes = [new ParsedScopeValue("orders")],

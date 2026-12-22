@@ -20,7 +20,7 @@ export function renderReport(m) {
     `- Docs lines: +${d.docsAdded} / -${d.docsRemoved}`,
     `- Started: ${m.startedAt}, finished: ${m.finishedAt}`,
   ];
-  if (m.noTestsRan) lines.push("- Warning: no tests ran (no test project maps to the change; green means the build passed)");
+  if (m.noTestsRan) lines.push("- Warning: no tests ran in the last round, so that round failed (see its tests.txt)");
   lines.push(
     "",
     "## Roles",

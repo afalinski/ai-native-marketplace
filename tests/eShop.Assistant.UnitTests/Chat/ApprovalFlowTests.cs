@@ -45,7 +45,7 @@ public class ApprovalFlowTests
             return "cancelled";
         }, "cancel_order");
         _service = new ChatService(_model, new ChatServiceTests.FakeTools(cancelOrder), new ToolPolicy(o), new SystemPromptBuilder(),
-            new ConversationStore(o), new StoreApprovalGate(_approvals, _gateLog), o,
+            new ConversationStore(o, TimeProvider.System), new StoreApprovalGate(_approvals, _gateLog), o,
             NullLogger<ChatService>.Instance);
     }
 

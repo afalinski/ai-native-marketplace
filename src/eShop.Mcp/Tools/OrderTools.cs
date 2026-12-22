@@ -46,7 +46,7 @@ public sealed class OrderTools
     }
 
     [Authorize(Roles = McpRoles.Support)]
-    [McpServerTool(Name = "get_order", ReadOnly = true)]
+    [McpServerTool(Name = "get_order", Title = "Get order", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Get one order with its lines, total, whether it can still be cancelled, and what happens next. Use this for any question about a single order id.")]
     public async Task<OrderView> GetOrderAsync(
         [Description("The order id")] int order_id,
@@ -86,7 +86,7 @@ public sealed class OrderTools
     }
 
     [Authorize(Roles = McpRoles.Support)]
-    [McpServerTool(Name = "find_orders", ReadOnly = true)]
+    [McpServerTool(Name = "find_orders", Title = "Find orders", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Find orders by status, buyer name (partial, case-insensitive) or minimum age. Returns newest first. Use this to look orders up when you do not have an id.")]
     public async Task<OrderListResult> FindOrdersAsync(
         [Description("Order status: Submitted, AwaitingValidation, StockConfirmed, Paid, Shipped or Cancelled")] string? status = null,
@@ -123,7 +123,7 @@ public sealed class OrderTools
     }
 
     [Authorize(Roles = McpRoles.Support)]
-    [McpServerTool(Name = "find_stuck_orders", ReadOnly = true)]
+    [McpServerTool(Name = "find_stuck_orders", Title = "Find stuck orders", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Find orders stuck in the saga: Submitted, AwaitingValidation or StockConfirmed for longer than the threshold, oldest first, each with the step it is waiting for. Paid orders are not stuck (they wait for manual shipping).")]
     public async Task<StuckOrderListResult> FindStuckOrdersAsync(
         [Description("Minimum age in minutes (default 60)")] int min_age_minutes = 60,
@@ -150,7 +150,7 @@ public sealed class OrderTools
     }
 
     [Authorize(Roles = McpRoles.Support)]
-    [McpServerTool(Name = "get_buyer_summary", ReadOnly = true)]
+    [McpServerTool(Name = "get_buyer_summary", Title = "Get buyer summary", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Summarise one buyer: number of orders, total spent (cancelled orders excluded) and last order date. The buyer name is a case-insensitive partial match; if several buyers match, the error lists their names.")]
     public async Task<BuyerSummaryView> GetBuyerSummaryAsync(
         [Description("Buyer name or part of it")] string buyer,

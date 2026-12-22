@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { runClaude } from "./lib/claude.mjs";
 import * as git from "./lib/git.mjs";
 import * as ghLib from "./lib/gh.mjs";
-import { runTests, dockerAvailable } from "./lib/testrun.mjs";
+import { runTests, runBuild, dockerAvailable } from "./lib/testrun.mjs";
 import { spec } from "./lib/spec.mjs";
 import { build } from "./lib/build.mjs";
 
@@ -13,7 +13,7 @@ const USAGE = "usage: node tools/pipeline/pipeline.mjs spec <issue> | build <iss
 export const defaultDeps = () => ({
   claude: runClaude,
   git,
-  tests: { runTests, dockerAvailable },
+  tests: { runTests, runBuild, dockerAvailable },
   gh: ghLib,
 });
 

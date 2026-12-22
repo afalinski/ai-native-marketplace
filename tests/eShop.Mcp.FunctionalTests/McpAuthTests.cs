@@ -79,6 +79,54 @@ public sealed class McpAuthTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // A token with the scope name as audience is not bound to this server.
+    [Fact]
+    public async Task LogicalNameAsAudience_401()
+    {
+        var response = await PostInitializeAsync(TestTokens.Create("eshop-mcp", "u", "support"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("eshop-mcp")]
+    [InlineData("/mcp")]
+    [InlineData("ftp://localhost/mcp")]
+    public void WithoutResourceUrl_DoesNotStart(string resourceUrl)
+    {
+        using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("Mcp:ResourceUrl", resourceUrl));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => factory.Services);
+
+        Assert.Contains("Mcp:ResourceUrl", ex.Message);
+    }
+
+    [Fact]
+    public async Task MissingResourceUrlKey_DoesNotStart()
+    {
+        await using var factory = new McpServerFactory(_fixture.ReadOnlyCatalogCs, _fixture.ReadOnlyOrderingCs, resourceUrlConfigured: false);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => factory.Services);
+
+        Assert.Contains("Mcp:ResourceUrl", ex.Message);
+    }
+
+    // The metadata names the configured URL, not whatever host the request came in on.
+    [Fact]
+    public async Task ResourceMetadata_ResourceIsTheConfiguredUrl()
+    {
+        await using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("Mcp:ResourceUrl", "http://localhost:5230/mcp"));
+        using var http = factory.CreateClient();
+
+        var response = await http.GetAsync("/.well-known/oauth-protected-resource/mcp", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("http://localhost:5230/mcp", doc.RootElement.GetProperty("resource").GetString());
+    }
+
     [Fact]
     public async Task NoToken_401_WithResourceMetadataHeader()
     {
@@ -97,7 +145,7 @@ public sealed class McpAuthTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var servers = doc.RootElement.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString()).ToList();
-        Assert.EndsWith("/mcp", doc.RootElement.GetProperty("resource").GetString());
+        Assert.Equal(TestTokens.ResourceUrl, doc.RootElement.GetProperty("resource").GetString());
         Assert.Contains("https://identity.test", servers.Select(s => s!.TrimEnd('/')));
     }
 
