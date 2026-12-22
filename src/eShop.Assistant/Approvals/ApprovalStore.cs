@@ -129,7 +129,7 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
     private bool IsExpired(Entry entry) => time.GetUtcNow() >= entry.Approval.ExpiresAt;
 
     // Tool arguments that come from the model are usually JsonElement values.
-    private static int? OrderId(IReadOnlyDictionary<string, object?> args) => args.GetValueOrDefault("order_id") switch
+    internal static int? OrderId(IReadOnlyDictionary<string, object?> args) => args.GetValueOrDefault("order_id") switch
     {
         int i => i,
         long l and >= int.MinValue and <= int.MaxValue => (int)l,
@@ -139,7 +139,7 @@ public sealed class ApprovalStore(TimeProvider time, IOptions<AssistantOptions> 
         _ => null,
     };
 
-    private static string? Reason(IReadOnlyDictionary<string, object?> args) => args.GetValueOrDefault("reason") switch
+    internal static string? Reason(IReadOnlyDictionary<string, object?> args) => args.GetValueOrDefault("reason") switch
     {
         string s => s,
         JsonElement { ValueKind: JsonValueKind.String } e => e.GetString(),

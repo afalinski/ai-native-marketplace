@@ -79,6 +79,7 @@ else
         .RemoveAllResilienceHandlers()
         .AddStandardResilienceHandler(o => o.Retry.DisableForUnsafeHttpMethods());
 #pragma warning restore EXTEXP0001
+    builder.Services.AddSingleton<HostElicitationHandler>();
     builder.Services.AddScoped<McpToolSource>();
     builder.Services.AddScoped<IToolSource>(sp => sp.GetRequiredService<McpToolSource>());
 }

@@ -1,5 +1,7 @@
 using System.Text.Json;
+using eShop.Assistant.Approvals;
 using eShop.Assistant.Chat;
+using eShop.Assistant.Tools;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -48,6 +50,14 @@ public sealed class PolicyFunction(
         var ok = true;
         try
         {
+            // Lets the elicitation handler match the server's question against the approval of this very call.
+            if (decision == PolicyDecision.NeedsApproval
+                && ApprovalStore.OrderId(args) is { } orderId
+                && ApprovalStore.Reason(args) is { } reason)
+            {
+                CurrentToolCall.Value = new(context.Sub, Name, orderId, reason, id, sink);
+            }
+
             var result = await base.InvokeCoreAsync(arguments, cancellationToken);
             text = Truncate(result switch
             {
@@ -65,6 +75,10 @@ public sealed class PolicyFunction(
         {
             ok = false;
             text = Truncate($"error: {ex.Message}");
+        }
+        finally
+        {
+            CurrentToolCall.Value = null;
         }
 
         await sink.WriteAsync(new ToolResultEvent(id, ok, text), cancellationToken);
