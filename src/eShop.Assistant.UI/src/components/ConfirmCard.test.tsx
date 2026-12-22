@@ -71,6 +71,47 @@ describe('ConfirmCard', () => {
     expect(document.activeElement).toBe(button('Keep order'))
   })
 
+  const expire = () => act(async () => void (await vi.advanceTimersByTimeAsync(300_000)))
+
+  it('does not claim anything while the answer is still on its way at the expiry', async () => {
+    const { container } = render(<ConfirmCard approval={approval} onAnswer={() => new Promise<boolean>(() => {})} />)
+
+    fireEvent.click(button('Cancel order'))
+    await expire()
+
+    expect(container.textContent).toContain('Sending your answer…')
+    expect(container.textContent).not.toContain('nothing was')
+  })
+
+  it('does not say it is still sending once the host refused the answer', async () => {
+    const { container } = render(<ConfirmCard approval={approval} onAnswer={async () => true} />)
+
+    fireEvent.click(button('Cancel order'))
+    await expire()
+
+    expect(container.textContent).toContain('This confirmation is closed.')
+    expect(container.textContent).not.toContain('Sending')
+    expect(container.textContent).not.toContain('nothing was')
+  })
+
+  it('does not say nothing was cancelled after an approval that may have arrived', async () => {
+    const { container } = render(<ConfirmCard approval={approval} onAnswer={async () => false} />)
+
+    await act(async () => void fireEvent.click(button('Cancel order')))
+    await expire()
+
+    expect(container.textContent).toContain('your answer may not have arrived')
+    expect(container.textContent).not.toContain('nothing was')
+  })
+
+  it('takes no labels or order number from prototype keys or aliases', () => {
+    const args = { constructor: 'x', toString: 'y', orderId: 7 }
+    render(<ConfirmCard approval={{ ...approval, arguments: args }} onAnswer={() => {}} />)
+
+    expect(screen.getByRole('heading').textContent).toBe('Confirm: Cancel order')
+    expect(screen.getAllByRole('term').map((node) => node.textContent)).toEqual(['constructor', 'toString', 'orderId'])
+  })
+
   it('counts down and disables both buttons at the expiry', () => {
     const onAnswer = vi.fn()
     const { container } = render(<ConfirmCard approval={approval} onAnswer={onAnswer} />)

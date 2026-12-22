@@ -165,8 +165,11 @@ describe('chatReducer positions and confirmations', () => {
     expect(outcome(confirm, denied, { type: 'approval_sent', approvalId: 'a1', approve: false })).toEqual(['rejected'])
   })
 
-  it('marks a confirmation the host denied without an answer as expired', () => {
-    expect(outcome(confirm, denied)).toEqual(['expired'])
+  it.each([
+    ['2000-01-01T00:00:00Z', 'expired'],
+    ['2999-01-01T00:00:00Z', 'closed'],
+  ])('labels a denial without an answer, for a card expiring %s, as %s', (expiresAt, expected) => {
+    expect(outcome({ ...confirm, expiresAt }, denied)).toEqual([expected])
   })
 
   it('marks an unanswered confirmation as closed when the turn ends', () => {

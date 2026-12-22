@@ -13,7 +13,8 @@ export const toolLabel = (name: string) => (Object.hasOwn(labels, name) ? labels
 
 /** " #9002" when the call names an order, else nothing. */
 export function orderRef(args: Record<string, unknown>): string {
-  const id = args.order_id ?? args.orderId
+  // Only the argument the host reads, and only the model's own key.
+  const id = Object.hasOwn(args, 'order_id') ? args.order_id : undefined
   return typeof id === 'number' || typeof id === 'string' ? ` #${id}` : ''
 }
 

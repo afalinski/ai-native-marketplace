@@ -103,6 +103,10 @@ const position = (state: ChatState): Position => ({
 const settle = (confirmations: Confirmation[], outcome: ConfirmationOutcome) =>
   confirmations.map((c) => (c.outcome ? c : { ...c, outcome }))
 
+/** A denial without our answer is an expiry only if the card's time is up. */
+const inferOutcome = ({ expiresAt }: Confirmation, decision: Decision): ConfirmationOutcome =>
+  decision !== 'denied' ? 'approved' : Date.parse(expiresAt) <= Date.now() ? 'expired' : 'closed'
+
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'user_message':
@@ -133,7 +137,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         trace: [...state.trace, entry],
         pending: decided ? null : state.pending,
         confirmations: decided
-          ? settle(state.confirmations, decision === 'denied' ? 'expired' : 'approved')
+          ? state.confirmations.map((c) => (c.outcome ? c : { ...c, outcome: inferOutcome(c, decision) }))
           : state.confirmations,
         afterToolCall: true,
       }

@@ -166,6 +166,43 @@ describe('Chat view', () => {
     expect(screen.queryByRole('region', { name: 'Confirmation' })).toBeNull()
   })
 
+  const composer = () => screen.getByRole('textbox', { name: 'Message' })
+  const card = {
+    type: 'confirm_required',
+    approvalId: 'a1',
+    tool: 'cancel_order',
+    arguments: { order_id: 9002 },
+    expiresAt: '2999-01-01T00:00:00Z',
+  }
+
+  it.each(['Keep order', 'Cancel order'])('returns the focus to the composer after %s', async (answer) => {
+    const { push } = host()
+    renderChat()
+    send('cancel 9002')
+    await push(card)
+    const button = screen.getByRole('button', { name: answer })
+    button.focus()
+
+    fireEvent.click(button)
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(composer()))
+  })
+
+  it('returns the focus to the composer after Send and after Stop', async () => {
+    const { push } = host()
+    renderChat()
+    screen.getByRole('button', { name: 'Show activity' }).focus()
+    send('hello')
+    expect(document.activeElement).toBe(composer())
+
+    await push({ type: 'text', delta: 'Hi' })
+    const stop = screen.getByRole('button', { name: 'Stop' })
+    stop.focus()
+    fireEvent.click(stop)
+
+    expect(document.activeElement).toBe(composer())
+  })
+
   it('lets the user dismiss a limit message', async () => {
     const { push } = host()
     renderChat()

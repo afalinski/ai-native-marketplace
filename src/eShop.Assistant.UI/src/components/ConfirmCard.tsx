@@ -10,12 +10,16 @@ interface Props {
   onAnswer: (approve: boolean) => void | Promise<boolean>
 }
 
-const argumentLabels: Record<string, string> = { order_id: 'Order', orderId: 'Order', reason: 'Reason' }
+const argumentLabels: Record<string, string> = { order_id: 'Order', reason: 'Reason' }
 
 /** Render it with `key={approvalId}`: the card remembers that it was answered. */
 export function ConfirmCard({ approval, onAnswer }: Props) {
   const [now, setNow] = useState(() => Date.now())
   const [answered, setAnswered] = useState(false)
+  // True once the host has replied to the answer (a card that stays after that is dead).
+  const [settled, setSettled] = useState(false)
+  // An approval that failed on the way may still have reached the host.
+  const [triedApprove, setTriedApprove] = useState(false)
   const safeButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -36,8 +40,19 @@ export function ConfirmCard({ approval, onAnswer }: Props) {
 
   const answer = async (approve: boolean) => {
     setAnswered(true)
+    if (approve) setTriedApprove(true)
     if ((await onAnswer(approve)) === false) setAnswered(false)
+    else setSettled(true)
   }
+
+  // "Nothing was cancelled" only when no answer of ours can have said otherwise.
+  const expiryText = answered
+    ? settled
+      ? 'This confirmation is closed.'
+      : 'Sending your answer…'
+    : triedApprove
+      ? 'Confirmation expired — your answer may not have arrived'
+      : `Confirmation expired — nothing was ${cancel ? 'cancelled' : 'changed'}`
 
   return (
     <section className="confirm" aria-label="Confirmation">
@@ -48,7 +63,7 @@ export function ConfirmCard({ approval, onAnswer }: Props) {
       <dl>
         {Object.entries(approval.arguments).map(([name, value]) => (
           <div key={name}>
-            <dt>{argumentLabels[name] ?? name.replaceAll('_', ' ')}</dt>
+            <dt>{Object.hasOwn(argumentLabels, name) ? argumentLabels[name] : name.replaceAll('_', ' ')}</dt>
             <dd>{typeof value === 'string' ? value : JSON.stringify(value)}</dd>
           </div>
         ))}
@@ -72,7 +87,7 @@ export function ConfirmCard({ approval, onAnswer }: Props) {
       </div>
       {/* Inside a live region; a countdown must not be read out every second. */}
       <p className="countdown-text" aria-live={expired ? 'polite' : 'off'}>
-        {expired ? `Confirmation expired — nothing was ${cancel ? 'cancelled' : 'changed'}` : `${time} left`}
+        {expired ? expiryText : `${time} left`}
       </p>
       <div className="confirm-actions">
         <button

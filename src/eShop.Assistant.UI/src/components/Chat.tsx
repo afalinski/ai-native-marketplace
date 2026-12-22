@@ -27,6 +27,7 @@ export function Chat({ token, onUnauthorized, onSignOut }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const narrow = useMediaQuery('(max-width: 899px)')
   const stream = useRef<AbortController | null>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
 
   // The host stops waiting when the chat goes away.
   useEffect(() => () => stream.current?.abort(), [])
@@ -47,6 +48,7 @@ export function Chat({ token, onUnauthorized, onSignOut }: Props) {
     if (state.busy) return
 
     dispatch({ type: 'user_message', text: message })
+    composer.current?.focus()
 
     stream.current?.abort()
     const controller = new AbortController()
@@ -72,15 +74,23 @@ export function Chat({ token, onUnauthorized, onSignOut }: Props) {
     }
   }
 
+  // The answered card goes away, so the keyboard goes back to the composer. A newer card keeps it.
+  const focusAfterAnswer = () => {
+    const active = document.activeElement
+    if (!active?.closest('.confirm') || active.matches(':disabled')) composer.current?.focus()
+  }
+
   // False means the answer did not arrive and can be sent again.
   const answer = async (approvalId: string, approve: boolean) => {
     try {
       await sendApproval(token, approvalId, approve)
       dispatch({ type: 'approval_sent', approvalId, approve })
+      focusAfterAnswer()
       return true
     } catch (error) {
       const gone = error instanceof ApiError && error.status === 404
       fail(error, gone ? 'This confirmation is no longer valid.' : errorText(error))
+      if (gone) focusAfterAnswer()
       return gone
     }
   }
@@ -117,7 +127,15 @@ export function Chat({ token, onUnauthorized, onSignOut }: Props) {
             onAnswer={answer}
             onOpenActivity={openActivity}
           />
-          <Composer busy={state.busy} onSend={(text) => void send(text)} onStop={() => stream.current?.abort()} />
+          <Composer
+            inputRef={composer}
+            busy={state.busy}
+            onSend={(text) => void send(text)}
+            onStop={() => {
+              stream.current?.abort()
+              composer.current?.focus()
+            }}
+          />
         </main>
         {activityOpen && (
           <>

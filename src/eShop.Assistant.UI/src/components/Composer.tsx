@@ -1,15 +1,18 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react'
 import { SendIcon, StopIcon } from './icons'
 
 interface Props {
   busy: boolean
   onSend: (text: string) => void
   onStop: () => void
+  /** Lets the chat put the keyboard back into the field. */
+  inputRef?: RefObject<HTMLTextAreaElement | null>
 }
 
-export function Composer({ busy, onSend, onStop }: Props) {
+export function Composer({ busy, onSend, onStop, inputRef }: Props) {
   const [draft, setDraft] = useState('')
-  const box = useRef<HTMLTextAreaElement>(null)
+  const ownRef = useRef<HTMLTextAreaElement>(null)
+  const box = inputRef ?? ownRef
   const text = draft.trim()
 
   // Grows with the text; the stylesheet caps it at six lines.
@@ -17,7 +20,7 @@ export function Composer({ busy, onSend, onStop }: Props) {
     const element = box.current!
     element.style.height = 'auto'
     if (element.scrollHeight) element.style.height = `${element.scrollHeight}px`
-  }, [draft])
+  }, [box, draft])
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
